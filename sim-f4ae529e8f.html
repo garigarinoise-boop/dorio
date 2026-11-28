@@ -1939,7 +1939,7 @@ function simSide_(X) {
   var recoverable = function (x) { return recov.some(function (fn) { try { return !!fn(x); } catch (e) { return false; } }); };
   // ZONE札が複数あるときは中身で選ぶ：山札から公開して手札に加える（札が増える）ものを優先（ソフトバンクは近藤。2026-10-15 ユーザー談）
   var zoneRows = X.order.filter(function (r) { return r.kind === 'ZONE選手'; });
-  var zoneScore = function (r) { var f = fxCard(r); return f.zoneReveal ? 10 + f.zoneReveal.take : 1; };
+  var zoneScore = function (r) { var f = fxCard(r), zn1 = normName_(r.name).replace(/【ZONE】/, ''), zb1 = bats.find(function (v) { return normName_(v.name) === zn1; }); if (!zb1) return 0; var zq1 = String(r.eff || '').match(/【ZONE([②③④])】ZONE状態になった時/), need1 = zq1 ? ({ '②': 2, '③': 3, '④': 4 })[zq1[1]] : 0, c1 = rowOf[zb1.no] ? (rowOf[zb1.no].cost || 0) : 0; if (c1 < need1) return 1; return f.zoneReveal ? 10 + f.zoneReveal.take : f.zoneRispAP ? 2 : 1; }; /* 【ZONE③】はコスト3以上の選手でないと効かない（公式Q&A Q278）。効かない札は AP+1 だけとして比べる（2026-11-29） */
   var zoneRow = (SIM_ZONE_PICK && zoneRows.find(function (r) { return normName_(r.name).indexOf(SIM_ZONE_PICK) >= 0; })) || zoneRows.slice().sort(function (a, b) { return zoneScore(b) - zoneScore(a); })[0] || null;
   var zoneFor = null;
   var zoneRowsFor = zoneRows.map(function (r) { var zn0 = normName_(r.name).replace(/【ZONE】/, ''); var zb0 = bats.find(function (v) { return normName_(v.name) === zn0; }); return { row: r, forNo: zb0 ? zb0.no : null, reveal: !!fxCard(r).zoneReveal }; });
@@ -2469,8 +2469,8 @@ function simRun_(SA, SB, opt) {
       atk.tp--; atk.zoneUsed = true; atk.zoneActive = b.no; st.zone = (st.zone || 0) + 1; ev(atk, 'ZONE（' + nm(b) + '）');
       var zDraw = atk.S.teamFx && atk.S.teamFx.zoneDraw; if (drawFirst == null) drawFirst = zoneDrawFirst(zRow);
       if (zDraw && drawFirst) draw(atk, zDraw);
-      var zf = atk.S.fx(zRow || atk.S.zoneRow); if (zf.zoneRispAP && risp) { atk.zonePendAP = zf.zoneRispAP; ev(atk, nm(b) + '（ZONE：得点圏で AP+' + zf.zoneRispAP + '）'); }
-      var zqM = String((zRow || atk.S.zoneRow || {}).eff || '').match(/【ZONE([②③④])】ZONE状態になった時/), zqN = zqM ? ({ '②': 2, '③': 3, '④': 4 })[zqM[1]] : 0; // 公式Q&A Q278：【ZONE③】は ZONE 状態の選手のコストが3以上の時だけ有効（2026-11-21 ユーザー指摘）
+      var zf = atk.S.fx(zRow || atk.S.zoneRow); var zqM = String((zRow || atk.S.zoneRow || {}).eff || '').match(/【ZONE([②③④])】ZONE状態になった時/), zqN = zqM ? ({ '②': 2, '③': 3, '④': 4 })[zqM[1]] : 0; /* 公式Q&A Q278：【ZONE③】は ZONE 状態の選手のコストが3以上の時だけ有効（公開の2枚引き 2026-11-21、得点圏の AP+2 2026-11-29 ユーザー指摘） */
+      if (zf.zoneRispAP && risp && rowCost(atk, b) >= zqN) { atk.zonePendAP = zf.zoneRispAP; ev(atk, nm(b) + '（ZONE：得点圏で AP+' + zf.zoneRispAP + '）'); }
       if (zf.zoneReveal && rowCost(atk, b) >= zqN) {
         var rev = []; for (var zi = 0; zi < zf.zoneReveal.n; zi++) { var tc = topCard(atk); if (tc) rev.push(tc); }
         if (manual) return { cards: rev, take: zf.zoneReveal.take, drawAfter: zDraw && !drawFirst ? zDraw : 0 };
