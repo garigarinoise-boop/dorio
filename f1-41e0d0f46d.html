@@ -491,7 +491,7 @@ const F1 = (() => {
   }
   // ---- 週末（フリー走行） ----
   // 本当の減り＝コース全体のずれ g × タイヤごとのずれ。ペース差もタイヤごとに少しずれる
-  function wk() {
+  function wk() { if (S.calendar && TRACKS[S.calendar[S.round]]) applyTyreWin(TRACKS[S.calendar[S.round]]);
     if (S.wk && S.wk.round === S.round && S.wk.season === S.season) return S.wk;
     const g = 0.82 + rnd() * 0.42, wf = {}, off = {};
     ["S", "M", "H"].forEach(k => { wf[k] = r2(g * (0.92 + rnd() * 0.16)); off[k] = k === "M" ? 0 : r2(gauss() * 0.14); });
@@ -603,11 +603,19 @@ const F1 = (() => {
   const planCost0 = (plan, tr, d, o) => { if (typeof o !== "object" || !o) o = { age: o || 0, lock: true }; const g = planAges(plan, o.sets, o.lock ? (o.age || 0) : null); if (!g) return Infinity; const tmF = (1.12 - d.tm / 250) * (teamOf(d.id) ? carWear(teamOf(d.id)) : 1); let prev = 0, comp = plan.start, c = 0; plan.stops.forEach((s, i) => { c += stintCost(comp, s.lap - prev, tr, tmF, g[i]) + tr.pit + stopPen(tr); prev = s.lap; comp = s.comp; }); return c + stintCost(comp, tr.laps - prev, tr, tmF, g[plan.stops.length]); };
 
   // ---- レース ----
-  function track() { return TRACKS[S.calendar[S.round]]; }
+  function track() { const t = TRACKS[S.calendar[S.round]]; if (t) applyTyreWin(t); return t; }
+  // ---- コースごとのタイヤ指名 ----
+  const TY0 = { S: Object.assign({}, TYRE.S), M: Object.assign({}, TYRE.M), H: Object.assign({}, TYRE.H) };
+  const tyreWin = tr => !tr ? 2 : tr.wear <= 0.7 ? 4 : tr.wear <= 0.9 ? 3 : tr.wear <= 1.1 ? 2 : 1; // いちばん硬いのが C(何)か
+  const WIN_N = { 1: "硬め（差が小さく減りにくい）", 2: "標準", 3: "柔らかめ（差が大きく減りやすい）", 4: "いちばん柔らかい（差が大きく減りやすい）" };
+  let tyWinNow = 0;
+  function applyTyreWin(tr) { const w = tyreWin(tr); if (w === tyWinNow) return; tyWinNow = w; const s = w - 2;
+    ["H", "M", "S"].forEach((k, i) => { const T = TYRE[k], B = TY0[k]; T.off = Math.round(B.off * (1 + 0.15 * s) * 1000) / 1000; T.deg = Math.round(B.deg * (1 + 0.12 * s) * 10000) / 10000; T.life = Math.round(B.life / (1 + 0.12 * s) * 10) / 10; T.c = w + i; }); }
+  const tyreWinView = tr => { const w = tyreWin(tr); return { w, H: "C" + w, M: "C" + (w + 1), S: "C" + (w + 2), n: WIN_N[w] }; };
   // 予選：Q1（全車）→ Q2（16台）→ Q3（10台）。choices[driverId]＝{ q1, q2 }（Q3はソフト）
   const QTYRE_LAPS = 3;
   function aiQualiTyres(tm, tr) { const rank = S.teams.slice().sort((a, b) => carPace(b, tr) - carPace(a, tr)).indexOf(tm); return { q1: rank <= 2 && rnd() < 0.5 ? "M" : "S", q2: rank <= 3 && rnd() < 0.7 ? "M" : "S" }; }
-  function setupRace(choices) {
+  function setupRace(choices) { applyTyreWin(TRACKS[S.calendar[S.round]]);
     choices = choices || {};
     const tr = track(), wetStart = rnd() < tr.rain * 0.8 * 0.35 ? 0.3 + rnd() * 0.5 : 0, willRain = !wetStart && rnd() < tr.rain * 0.8;
     const R = { tr: tr.id, lap: 0, t: 0, laps: tr.laps, wet: wetStart, rainAt: willRain ? ri(Math.round(tr.laps * 0.2), Math.round(tr.laps * 0.7)) : -1, rainTo: willRain ? 0.35 + rnd() * 0.5 : 0, rainLen: ri(8, 20), sc: null, scCount: 0, finished: false, flag: false, started: false, cars: [], feed: [], alerts: [], quali: null };
@@ -1107,7 +1115,7 @@ const F1 = (() => {
     if (c.tm === S.my && !S.autoOrder) return false;
     return c.stuck >= 2 && adv > 0.15 && R.laps - c.lap > 1 && (c.tm === S.my || rnd() < 0.7);
   }
-  function advance(R, dt) {
+  function advance(R, dt) { if (R && TRACKS[R.tr]) applyTyreWin(TRACKS[R.tr]);
     if (R.finished) return null;
     if (R.sc && R.sc.red && R.redGo && !R.redSaid && R.t + dt >= R.redGo) { R.redSaid = R.sc.red; if (R.rainRed) { R.wet = Math.min(R.wet, R.rainRedTo); R.rainRed = false; say(R, "{i:rain} 雨が弱まった（路面の濡れ " + Math.round(R.wet * 100) + "%）"); }
       else if (R.redWx) { const x = R.redWx; R.redWx = null; if (R.rainAt > 0) R.rainAt = x.rainAt; if (Math.abs(x.wet - R.wet) >= 0.03 || x.wet !== R.wet) { const was = R.wet; R.wet = x.wet; if (Math.abs(was - x.wet) >= 0.03) say(R, "{i:rain} 中断の間に" + (x.wet > was ? "雨で路面がさらに濡れた" : "路面が乾いてきた") + "（濡れ " + Math.round(was * 100) + "% → " + Math.round(x.wet * 100) + "%）", true); } } say(R, "{i:go} 約" + R.redMin + "分の中断のあと再開：SC の先導でピットレーンを出て1周し、グリッドに並んでスタンディングスタート", true); }
@@ -1879,7 +1887,8 @@ const F1 = (() => {
     Object.values(S.gp).forEach(g => { if (g.isNew && g.left < 3) g.isNew = false; });
     rec.calChange = changes;
   }
-  function planReg() { const lastBig = S.history.slice().reverse().findIndex(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n); const since = lastBig < 0 ? S.season : lastBig; const big = since >= 3 && rnd() < 0.6 || since >= 5; const lastType = (S.history.slice().reverse().find(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n) || {}).reg; const type = big ? (lastType === REG_TYPES.aero.n ? "pu" : lastType === REG_TYPES.pu.n ? "aero" : pick(["aero", "pu"])) : pick(["cap", "tyre", "fuel", null]); return type ? { season: S.season + 1, type } : null; }
+  function planReg() { const lastBig = S.history.slice().reverse().findIndex(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n); const since = lastBig < 0 ? S.season : lastBig; const big = since >= 3 && rnd() < 0.6 || since >= 5; const lastType = (S.history.slice().reverse().find(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n) || {}).reg; const type = big ? (lastType === REG_TYPES.aero.n ? "pu" : lastType === REG_TYPES.pu.n ? "aero" : pick(["aero", "pu"])) : pick(["cap", "tyre", "fuel", null]); return type ? Object.assign({ season: S.season + 1, type }, type === "tyre" ? { wear: pick([0.85, 1.15, 1.25]) } : {}) : null; }
+  const regNote = nx => { if (!nx) return ""; if (nx.type === "tyre") { if (!nx.wear) nx.wear = pick([0.85, 1.15, 1.25]); const up = nx.wear > S.regs.wear; return up ? "タイヤが減りやすくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが難しくなり、タイヤ管理の上手いドライバーとタイヤに強い車が有利" : "タイヤが減りにくくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが増え、予選の速さとコース上の順位が大事に"; } return ""; };
   function applyReg(reg) {
     if (!reg) return;
     const t = reg.type; if (REG_TYPES[t].big) S.regs.era = "第" + (S.history.filter(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n).length + 2) + "世代";
@@ -1887,7 +1896,7 @@ const F1 = (() => {
     if (t === "aero") S.teams.forEach(tm => { initFac(tm); ["wt", "sim"].forEach(k => { if (tm.fl[k] > 1) { tm.fl[k]--; if (tm.id === S.my) news("{i:warn} 空力の大改定で " + FACS[k].n + " が Lv" + tm.fl[k] + " に（新しい規則に合わせた設備が要る）"); } }); });
     if (t === "pu") Object.values(S.pus).forEach(p => { p.lvl = clamp(r1(70 + p.dev * 0.08 + Math.sqrt(p.nextInv) * 1.5 + gauss() * 3), 60, 95); });
     if (t === "cap") S.regs.cap = S.regs.cap >= 140 || (S.regs.cap > 110 && rnd() < 0.6) ? Math.max(100, S.regs.cap - 20) : Math.min(170, S.regs.cap + 20);
-    if (t === "tyre") S.regs.wear = r1(pick([0.85, 1.15, 1.25]));
+    if (t === "tyre") S.regs.wear = r1(reg.wear || pick([0.85, 1.15, 1.25]));
     if (t === "fuel") S.regs.fuel = r1(Math.min(1.12, S.regs.fuel + 0.05));
     news("規則変更：" + REG_TYPES[t].n + "。" + REG_TYPES[t].d);
   }
@@ -1931,7 +1940,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2203,7 +2212,7 @@ function offseason() {
     const cur = F1.pu(t.pu);
     body = `<div class="card"><h3>パワーユニット（PU）</h3>${t.works ? `<p>ワークスチームなので自社の <b>${esc(cur.name)}</b> を使う（性能 ${rk(Math.round(cur.lvl))}）。PU の開発はマシン画面から。</p>`
       : `<p class="small muted">来季の PU の供給元を選ぶ。性能が高いほど直線の長いコースで速いが、年間の費用も高い。1つのメーカーが供給できるのは${F1.PU_MAX}チームまで。費用の差額はすぐ予算に反映される。</p>`}
-      ${s.nextReg ? `<p class="small">予告：第${s.nextReg.season}シーズンに「${esc(F1.REG_TYPES[s.nextReg.type].n)}」${s.nextReg.type === "pu" ? "（PU の勢力図が変わる。開発力の高いメーカーが有利）" : ""}</p>` : ""}</div>
+      ${s.nextReg ? `<p class="small">予告：第${s.nextReg.season}シーズンに「${esc(F1.REG_TYPES[s.nextReg.type].n)}」${s.nextReg.type === "pu" ? "（PU の勢力図が変わる。開発力の高いメーカーが有利）" : F1.regNote(s.nextReg) ? "（" + esc(F1.regNote(s.nextReg)) + "）" : ""}</p>` : ""}</div>
       ${cur.gone ? `<div class="card selc"><h3>{i:warn} ${esc(cur.name)} が撤退した</h3><p class="small">来季の PU を下から選んでくれ（選ぶまで次へ進めない）。${t.works ? "" : ""}</p></div>` : ""}
       ${cur.leave === s.season && !cur.gone ? `<div class="card"><p class="bad small">{i:warn} ${esc(cur.name)} は第${cur.leave}シーズン限りで撤退する。今季はそのまま使えるが、来季のオフには選び直しになる${t.works ? "（ワークスの立場も失う）" : ""}。</p></div>` : ""}
       ${s.worksOffer ? (wp => `<div class="card selc"><h3>{i:mail} ${esc(wp.name)} からワークス提携の打診</h3><p class="small">${esc(wp.name)} は第${wp.join}シーズンから参入する新しいメーカー。受けると第${wp.join}シーズンから<b>ワークスチーム</b>（PU 代なし・PU を開発できる・性能+1.5）。ただし1年目の速さは走るまで分からず、当たり外れが大きい（開発力は ${rk(Math.round(wp.dev))}）。断ると今のメーカーが引き留めに $2M 値引きする。</p><div class="row"><button class="b p" data-wo="1">受ける</button><button class="b" data-wo="0">断る（$2M 値引き）</button></div></div>`)(s.pus[s.worksOffer.pu]) : ""}
@@ -2299,11 +2308,11 @@ function gpCard(tr, round) {
 }
 function trackInfo(tr) {
   const lv = (v, a) => a[v < 0.35 ? 0 : v < 0.65 ? 1 : 2];
-  return `<div class="small muted">${tr.laps}周・ピットロス約${tr.pit}秒・${lv(tr.pw, ["曲がりの多いコース", "バランス型", "直線の長いコース"])}・抜きやすさ ${lv(tr.ovt, ["低", "中", "高"])}（抜くには1周あたり約${F1.passNeed(tr)}秒速さが要る。差が大きいほど抜けやすく、ふつうのコースなら2秒/周速ければほぼ確実。残り5〜3周は前の車のブロックで約+0.6秒、残り2周と最終周は約+0.45秒（守る側のバトルで0.6〜1.35倍）。最終周は攻める側が思い切って仕掛ける・DRSゾーン${F1.drsZones(tr)}か所で約${F1.drsGain(tr)}秒楽になる）・1秒以内のスリップで約${(0.25*tr.pw+0.05).toFixed(1)}秒楽、1.2秒以内は乱気流でコーナー約${(0.3*(1-tr.pw)).toFixed(1)}秒遅れてタイヤも少し減る・タイヤの減り ${tr.wear * S().regs.wear < 0.9 ? "少" : tr.wear * S().regs.wear < 1.1 ? "中" : "多"}・燃料 ${tr.fuel >= 1.08 ? "厳しい" : "普通"}・雨の確率 ${Math.round(tr.rain * 100)}%</div>`;
+  return `<div class="small muted">${tr.laps}周・ピットロス約${tr.pit}秒・${lv(tr.pw, ["曲がりの多いコース", "バランス型", "直線の長いコース"])}・抜きやすさ ${lv(tr.ovt, ["低", "中", "高"])}（今週のタイヤ：${(v => "ハード " + v.H + "・ミディアム " + v.M + "・ソフト " + v.S + "＝" + v.n)(F1.tyreWinView(tr))}。抜くには1周あたり約${F1.passNeed(tr)}秒速さが要る。差が大きいほど抜けやすく、ふつうのコースなら2秒/周速ければほぼ確実。残り5〜3周は前の車のブロックで約+0.6秒、残り2周と最終周は約+0.45秒（守る側のバトルで0.6〜1.35倍）。最終周は攻める側が思い切って仕掛ける・DRSゾーン${F1.drsZones(tr)}か所で約${F1.drsGain(tr)}秒楽になる）・1秒以内のスリップで約${(0.25*tr.pw+0.05).toFixed(1)}秒楽、1.2秒以内は乱気流でコーナー約${(0.3*(1-tr.pw)).toFixed(1)}秒遅れてタイヤも少し減る・タイヤの減り ${tr.wear * S().regs.wear < 0.9 ? "少" : tr.wear * S().regs.wear < 1.1 ? "中" : "多"}・燃料 ${tr.fuel >= 1.08 ? "厳しい" : "普通"}・雨の確率 ${Math.round(tr.rain * 100)}%</div>`;
 }
 function regCard() {
   const s = S(), r = s.regs, nx = s.nextReg, RT = F1.REG_TYPES;
-  return `<div class="card"><h3>規則（${esc(r.era)}）</h3><div class="small">予算上限 ${money(r.cap)}・タイヤの減り ×${r.wear}・燃料の制限 ×${r.fuel}</div>${nx ? `<p class="small" style="margin:6px 0 0"><b class="${RT[nx.type].big ? "bad" : ""}">第${nx.season}シーズン：${RT[nx.type].n}</b><br><span class="muted">${RT[nx.type].d}${RT[nx.type].big && nx.season === s.season + 1 ? " マシンタブで「来年の車」に投資できます。" : ""}</span></p>` : '<p class="small muted" style="margin:6px 0 0">大きな規則変更の予告はまだありません。</p>'}</div>`;
+  return `<div class="card"><h3>規則（${esc(r.era)}）</h3><div class="small">予算上限 ${money(r.cap)}・タイヤの減り ×${r.wear}・燃料の制限 ×${r.fuel}</div>${nx ? `<p class="small" style="margin:6px 0 0"><b class="${RT[nx.type].big ? "bad" : ""}">第${nx.season}シーズン：${RT[nx.type].n}</b><br><span class="muted">${RT[nx.type].d}${RT[nx.type].big && nx.season === s.season + 1 ? " マシンタブで「来年の車」に投資できます。" : ""}</span>${F1.regNote(nx) ? `<br><b>${esc(F1.regNote(nx))}</b>` : ""}</p>` : '<p class="small muted" style="margin:6px 0 0">大きな規則変更の予告はまだありません。</p>'}</div>`;
 }
 
 /* ---------- ホーム ---------- */
