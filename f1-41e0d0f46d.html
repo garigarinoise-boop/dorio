@@ -463,7 +463,8 @@ const F1 = (() => {
   const engE = (tm, d) => { const x = engOf(tm, d); return x ? (x.skill - 75) / 20 + engChem(x, d) / 10 : 0; };
   function engPool() { if (!S.engPool) { S.engPool = []; for (let k = 0; k < 6; k++) S.engPool.push(newEng(ri(58, 90))); } return S.engPool; }
   function hireEng(eid, did) { const tm = me(), x = engPool().find(z => z.id === eid), d = drv(did); if (!x || !d || !tm.drivers.includes(did)) return { ok: false, msg: "できません" }; const fee = x.salary * 2; if (tm.budget < fee) return { ok: false, msg: "予算が足りません（" + money(fee) + "）" };
-    engSync(tm); tm.budget -= fee; const old = tm.engs.find(z => z.with === did); S.engPool = S.engPool.filter(z => z !== x); if (old) { tm.engs = tm.engs.filter(z => z !== old); old.with = null; old.yrs = 0; S.engPool.push(old); } x.with = did; x.yrs = 0; tm.engs.push(x);
+    engSync(tm); const old0 = tm.engs.find(z => z.with === did), dSal = Math.max(0, x.salary - (old0 ? old0.salary : 0)); if (S.regs.cap - (S.spent[tm.id] || 0) < dSal) return { ok: false, msg: "予算上限に余裕がありません（年俸の差 " + money(dSal) + "）" }; S.spent[tm.id] = (S.spent[tm.id] || 0) + dSal;
+    tm.budget -= fee; const old = tm.engs.find(z => z.with === did); S.engPool = S.engPool.filter(z => z !== x); if (old) { tm.engs = tm.engs.filter(z => z !== old); old.with = null; old.yrs = 0; S.engPool.push(old); } x.with = did; x.yrs = 0; tm.engs.push(x);
     news(d.name + " のレースエンジニアに " + x.name + "（腕" + x.skill + "）を迎えた"); save(); return { ok: true, msg: x.name + " を " + d.name + " に付けました" }; }
   function swapEng() { const tm = me(); engSync(tm); const a = tm.engs.filter(x => x.with != null); if (a.length < 2) return { ok: false, msg: "入れ替えられません" }; const w = a[0].with; a[0].with = a[1].with; a[1].with = w; a.forEach(x => x.yrs = 0); news("レースエンジニアの担当を入れ替えた（組んだ年数は0から）"); save(); return { ok: true, msg: "担当を入れ替えました" }; }
   const perfDelta = (tm, d, tr) => (75 - carPace(tm, tr)) * 0.045 + (82 - d.pace) * 0.03 - homeB(tm, d, tr) + evPace(tm, d) + formD(d) - engE(tm, d) * 0.04;
@@ -530,6 +531,13 @@ const F1 = (() => {
   };
   const fl = (tm, k) => (tm && tm.fl && tm.fl[k]) || 1;
   const facCost = L => Math.round(4 + L * 2.4); // L → L+1 の費用（$M）
+  const DEP_Y = 4, depQ = c => Math.round(c / DEP_Y * 10) / 10; // 施設の費用は4年に分けて予算上限に数える
+  const capOk = (tm, cost) => S.spent && (S.regs.cap - (S.spent[tm.id] || 0)) >= depQ(cost);
+  function addDep(tm, k, cost) { const q = depQ(cost); S.spent[tm.id] = Math.round(((S.spent[tm.id] || 0) + q) * 10) / 10; tm.dep = (tm.dep || []).concat({ k, amt: q, left: DEP_Y - 1 }); }
+  const depNow = tm => (tm.dep || []).reduce((a, d) => a + d.amt, 0); // 来季以降に上限に入る、1年あたりの額
+  const engSal = tm => (tm.engs || []).reduce((a, x) => a + (x.salary || 0), 0);
+  // シーズンの頭：施設の償却とエンジニアの年俸を上限に入れる
+  function capFixed() { S.teams.forEach(tm => { let d = 0; tm.dep = (tm.dep || []).filter(x => { d += x.amt; x.left--; return x.left > 0; }); const g = engSal(tm); tm.capFix = { dep: Math.round(d * 10) / 10, eng: g }; S.spent[tm.id] = Math.round(((S.spent[tm.id] || 0) + d + g) * 10) / 10; }); }
   const facTime = L => 1 + Math.ceil(L / 3); // 何戦で完成するか
   const FAC_OLD = 5; // 建ててから何シーズン目のオフに −1 になるか
   const fage = (tm, k) => { tm.fage = tm.fage || {}; if (tm.fage[k] == null) tm.fage[k] = ri(0, 3); return tm.fage[k]; }; // 建てて何シーズンか（古いセーブは0〜3で始める）
@@ -538,7 +546,8 @@ const F1 = (() => {
   function renewFac(k, tmArg) { const tm = tmArg || me(), L = fl(tm, k), mine = !tmArg; initFac(tm); tm.build = tm.build || [];
     if (!FACS[k] || L <= 1) return { ok: false, msg: "更新できません" }; if (tm.build.some(b => b.k === k)) return { ok: false, msg: "工事中です" }; if (tm.build.length >= 2) return { ok: false, msg: "工事は同時に2つまでです" };
     const cost = renewCost(L); if (tm.budget < cost) return { ok: false, msg: "予算が足りません（" + money(cost) + "）" };
-    tm.budget -= cost; tm.build.push({ k, to: L, due: S.round + renewTime(L), cost, renew: true });
+    if (!capOk(tm, cost)) return { ok: false, msg: "予算上限に余裕がありません（今季の分 " + money(depQ(cost)) + "）" };
+    tm.budget -= cost; addDep(tm, k, cost); tm.build.push({ k, to: L, due: S.round + renewTime(L), cost, renew: true });
     if (mine) { news(FACS[k].n + " の更新工事（" + money(cost) + "・" + renewTime(L) + "戦。終わると古さが0に戻る）"); save(); }
     return { ok: true, msg: FACS[k].n + " の更新を始めました（" + renewTime(L) + "戦）" }; }
   // オフ：古くなる（endSeason から）
@@ -549,8 +558,9 @@ const F1 = (() => {
     if (!FACS[k]) return { ok: false, msg: "ありません" }; if (L >= 10) return { ok: false, msg: "もう最大レベルです" };
     if (tm.build.some(b => b.k === k)) return { ok: false, msg: "工事中です" }; if (tm.build.length >= 2) return { ok: false, msg: "工事は同時に2つまでです" };
     const cost = facCost(L); if (tm.budget < cost) return { ok: false, msg: "予算が足りません（" + money(cost) + "）" };
-    tm.budget -= cost; tm.build.push({ k, to: L + 1, due: S.round + facTime(L), cost });
-    if (mine) { news(FACS[k].n + " を Lv" + (L + 1) + " に（" + money(cost) + "・" + facTime(L) + "戦で完成）"); save(); }
+    if (!capOk(tm, cost)) return { ok: false, msg: "予算上限に余裕がありません（今季の分 " + money(depQ(cost)) + "）" };
+    tm.budget -= cost; addDep(tm, k, cost); tm.build.push({ k, to: L + 1, due: S.round + facTime(L), cost });
+    if (mine) { news(FACS[k].n + " を Lv" + (L + 1) + " に（" + money(cost) + "・" + facTime(L) + "戦で完成。予算上限には4年間 " + money(depQ(cost)) + " ずつ）"); save(); }
     return { ok: true, msg: FACS[k].n + " の工事を始めました（" + facTime(L) + "戦で完成）" };
   }
   function finishBuilds(all) { S.teams.forEach(tm => { initFac(tm); const keep = []; (tm.build || []).forEach(b => { if (all || b.due <= S.round) { tm.fl[b.k] = Math.max(tm.fl[b.k], b.to); tm.fage = tm.fage || {}; tm.fage[b.k] = 0; if (tm.id === S.my) news(FACS[b.k].i + " " + FACS[b.k].n + (b.renew ? " の更新が終わった（Lv" + b.to + "・古さ0）" : " が Lv" + b.to + " になった：" + FACS[b.k].e(b.to))); } else keep.push(b); }); tm.build = keep; }); }
@@ -1739,7 +1749,7 @@ const F1 = (() => {
   const aiDumb = tm => S.aiSmartOnly != null ? tm.id !== S.aiSmartOnly : !S.aiSmart; // CPU の開発は普段は以前の形（2026-11-06 の測定で、賢い CPU は CPU どうしの順位を固めて連覇を増やし、独走を止める効果も確かめられなかったため止めた）。S.aiSmart で賢い形を試せる
   function aiDevelop(tm) {
     initFac(tm); if ((tm.build || []).length < 2 && tm.budget > 30 && rnd() < 0.15 * perRace()) { const old = Object.keys(FACS).filter(k => fl(tm, k) > 2 && facLeft(tm, k) <= 1 && !tm.build.some(b => b.k === k)).sort((a, b) => fl(tm, b) - fl(tm, a))[0]; if (old) renewFac(old, tm); }
-    if ((tm.build || []).length < 2 && tm.budget > 45 && rnd() < 0.12 * perRace()) { const ks = Object.keys(FACS).filter(k => fl(tm, k) < 10 && !tm.build.some(b => b.k === k)).sort((a, b) => fl(tm, a) - fl(tm, b)); if (ks.length) buildFac(ks[Math.min(ks.length - 1, ri(0, 2))], tm); }
+    if ((tm.build || []).length < 2 && tm.budget > 45 && capLeft(tm) > S.regs.cap * 0.3 && rnd() < 0.12 * perRace()) { const ks = Object.keys(FACS).filter(k => fl(tm, k) < 10 && !tm.build.some(b => b.k === k)).sort((a, b) => fl(tm, a) - fl(tm, b)); if (ks.length) buildFac(ks[Math.min(ks.length - 1, ri(0, 2))], tm); }
     const big = S.nextReg && REG_TYPES[S.nextReg.type].big && S.nextReg.season === S.season + 1;
     const dumb = aiDumb(tm), behind = dumb ? 0 : Math.max(0, Math.max(...S.teams.map(carPerfOf)) - carPerfOf(tm)); // トップとの車の差（大きいほど多く・大きく投資）
     for (let n = 0; n < 2; n++) {
@@ -1845,7 +1855,7 @@ const F1 = (() => {
       { const t = teamOf(d.id); if (t) { const rk = tt.indexOf(t); d.loyal = clamp(loyalOf(d) + 6 + (rk < 3 ? 4 : rk >= tt.length - 3 ? -3 : 0), 0, 100); } }
       if (d.sponsor && d.pace >= 78) { d.sponsor = Math.max(0, d.sponsor - (d.pace - 76) * 2); if (!d.sponsor) news(d.name + " は実力でシートを取れるようになり、ペイドライバーではなくなった"); }
     });
-    S.teams.forEach(tm => { const rank = tt.indexOf(tm); tm.devp = clamp(Math.round(tm.devp + (rank < 3 ? 1 : rank > 7 ? -1 : 0) + (tm.budget > 160 ? 1 : tm.budget < 90 ? -1 : 0) + gauss() * 1.2), 40, 95); for (const k of ["strat", "crew"]) { const st = tm.staff[k]; st.skill = clamp(Math.round(st.skill + gauss() * 1.5 + (k === "crew" ? 0.5 : 0)), 40, 97); } });
+    S.teams.forEach(tm => { const rank = tt.indexOf(tm); tm.devp = clamp(Math.round(tm.devp + (rank < 3 ? 1 : rank > 7 ? -1 : 0) - (tm.devp - 75) * 0.1 + gauss() * 1.2), 40, 95); /* お金では上がらない。強いほど人を引き抜かれて平均（75）に少しずつ戻る：上位3の落ち着き先は85前後、下位は65前後 */ for (const k of ["strat", "crew"]) { const st = tm.staff[k]; st.skill = clamp(Math.round(st.skill + gauss() * 1.5 + (k === "crew" ? 0.5 : 0)), 40, 97); } });
     S.staffPool.forEach(st => st.skill = clamp(Math.round(st.skill + gauss() * 1.5), 40, 97));
     S.teams.forEach(tm => { engSync(tm); tm.engs.forEach(x => { if (x.with != null) { const d = drv(x.with); x.known[d.id] = true; if (d.age <= 25 && d.pace < (d.pot || 99) && rnd() < clamp((x.skill - 70) / 50 + engChem(x, d) / 30, 0, 0.6)) { d.pace++; if (tm.id === S.my) news("{i:fast} " + d.name + "：レースエンジニア " + x.name + " との仕事で速さ +1"); } x.yrs++; } x.skill = clamp(Math.round(x.skill + gauss() * 1.5), 40, 97); x.salary = Math.max(1, Math.round(x.skill / 16)); }); });
     { const P = engPool(); P.forEach(x => x.skill = clamp(Math.round(x.skill + gauss() * 1.5), 40, 97)); for (let k = 0; k < 2 && P.length; k++) P.splice(ri(0, P.length - 1), 1); while (P.length < 6) P.push(newEng(ri(58, 92))); }
@@ -1884,7 +1894,7 @@ const F1 = (() => {
     rec.puMoves = []; S.teams.forEach(tm => { if (tm.id === S.my || tm.works || rnd() > 0.2) return; const w = tm.budget < 120 ? 0.8 : 0.3, val = p => p.lvl + p.dev * 0.05 - p.fee * w + gauss() * 1.5, cur = pu(tm.pu);
       const best = Object.values(S.pus).filter(p => p.id !== tm.pu && puAvail(p, S.season + 1) && !(p.leave === S.season + 1) && S.teams.filter(t => t.pu === p.id).length < 4).sort((a, b) => val(b) - val(a))[0];
       if (best && val(best) > val(cur) + 2) { tm.budget += cur.fee - best.fee; tm.pu = best.id; rec.puMoves.push({ tm: tm.name, from: cur.name, to: best.name }); news(tm.name + " が来季から " + best.name + " の PU に乗り換え（" + cur.name + " から）"); } });
-    S.lastSpent = S.spent || {}; S.lastCap = S.regs.cap; S.season++; S.round = 0; S.results = []; S.last = null; S.spent = {}; S.nextInv = {}; Object.values(S.pus).forEach(p => p.nextInv = 0);
+    S.lastSpent = S.spent || {}; S.lastCap = S.regs.cap; S.season++; S.round = 0; S.results = []; S.last = null; S.spent = {}; capFixed(); S.nextInv = {}; Object.values(S.pus).forEach(p => p.nextInv = 0);
     S.teams.forEach(tm => { if (tm.id !== S.my) aiNewCar(tm); });
     if (!S.nextReg || S.nextReg.season <= S.season) S.nextReg = planReg();
     news("第" + S.season + "シーズン開幕。" + (S.nextReg ? "来季（第" + S.nextReg.season + "シーズン）に「" + REG_TYPES[S.nextReg.type].n + "」が予告されています。" : ""));
@@ -1974,7 +1984,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2084,7 +2094,7 @@ const GUIDE = {
   raceS: ["スタート前", "「戦略」で2人のスタートのタイヤとピットの予定を決める。決めたら「{i:play} スタート」。×1・×3・×10 で進む速さを変えられる。"],
   raceR: ["レース中", "「指示」でペース（攻める／普通／タイヤを守る／燃料セーブ）や「次の周でピット」を出す。無線や近くの車のピットで自動で一時停止する。タイヤは「崖」を越えるとどんどん遅くなるので、その前に替えるのが基本。"],
   car: ["マシン", "「開発の発注」でパーツを作り、届いたら「使うパーツ」で選ぶ。コースに合わせて付け替えられる。開発はお金と「予算上限」の両方を使う。"],
-  team: ["チーム", "ドライバー・育成（F2）・スタッフ・施設・お金をここで管理する。施設はレベル10まで上がり、予算上限の外でお金を使える。"],
+  team: ["チーム", "ドライバー・育成（F2）・スタッフ・施設・お金をここで管理する。施設はレベル10まで上がる。施設の費用は4年に分けて予算上限に入る。"],
   table: ["順位", "ドライバーとコンストラクターの順位、カレンダー、国ごとのF1熱、歴代の記録が見られる。"],
   off0: ["シーズンオフ", "ここから7つの手順で来季の準備をする。まずは振り返り。規則変更やライバルのPU乗り換えもここに出る。読んだら「次へ」。"],
   off1: ["ドライバーの契約", "契約が切れるドライバーは「延長」か「放出」を決めるまで先へ進めない。空いた席には空いているドライバーかジュニアと契約する。"],
@@ -2111,10 +2121,10 @@ function helpPage() {
     ${sec("2. 1戦の流れ（{i:home} ホーム）", ["<b>フリー走行</b>（飛ばしてもよい）：ロングランでタイヤの減り方を測ると、その週末の戦略の見積もりが正確になる。使ったタイヤは中古として残る。", "<b>予選</b>：Q1・Q2・Q3 のタイヤを選ぶ。上位ほど前からスタート。", "<b>決勝</b>（{i:flag} レース）：スタート前に「戦略」でスタートのタイヤとピットの予定を決めて「{i:play} スタート」。"])}
     ${sec("3. レース中", ["「指示」でペースを変える：攻める（速いがタイヤが減る）／普通／タイヤを守る／燃料セーブ。", "「次の周でピット」で予定外のピットもできる。セーフティカー中はピットの損失が半分。", "タイヤには「崖」がある。寿命を越えるとどんどん遅くなるので、その前に替えるのが基本。", "ドライバーの無線や、すぐ前後の車のピットで自動で一時停止する（設定で切れる）。", "「最後まで」で残りを一気に進められる（判断は戦略とおまかせになる）。"])}
     ${sec("4. マシン開発（{i:wrench} マシン）", ["「開発の発注」で空力・シャシーのパーツを作る。届いたら「使うパーツ」で選ぶ。コースに合わせて付け替えられる。", "新しいパーツの数値は予測値。走らせると本当の値が分かる（外れることもある）。", "開発はお金に加えて、シーズンの<b>予算上限</b>（使える額の上限）も消費する。", "大きな規則変更が予告されたら、来年の車の開発にいつ切り替えるかが勝負どころ。"])}
-    ${sec("5. チーム運営（{i:user} チーム）", ["ドライバーの契約・育成（F2のジュニア）・スタッフの引き抜き・お金の確認。", "<b>施設</b>：風洞・工場・シミュレーター・ピット練習場などをレベル10まで上げられる。予算上限の外なので、余ったお金の使い道になる。", "<b>士気</b>：勝つ・順位を大きく上げると上がり、リタイアで下がる。高いとピットが速く、開発が伸び、ミスが減る。"])}
+    ${sec("5. チーム運営（{i:user} チーム）", ["ドライバーの契約・育成（F2のジュニア）・スタッフの引き抜き・お金の確認。", "<b>施設</b>：風洞・工場・シミュレーター・ピット練習場などをレベル10まで上げられる。費用は4年に分けて予算上限に入る（2026年の規則と同じ考え方）。車の開発と上限を取り合う。", "<b>士気</b>：勝つ・順位を大きく上げると上がり、リタイアで下がる。高いとピットが速く、開発が伸び、ミスが減る。"])}
     ${sec("6. シーズンオフ", ["全戦が終わったら「シーズンを終える」。振り返り → ドライバー → PU → 新車 → スタッフ → 予算・施設 → 開幕 の順に1つずつ決める。", "契約が切れるドライバーは延長か放出を決めるまで先へ進めない。", "移籍：チームの魅力（前年の順位・予算・士気）とドライバーの愛着（在籍年数と成績で上がる）で決まる。君のドライバーに打診が来たら、売る（移籍金が入る）・昇給して引き留める・断る（愛着と士気が下がる）から選ぶ。シートが空いていれば他チームから引き抜ける。契約切れのドライバーは移籍金なしで出ていく。", "新車はコンセプトと力の入れ具合を選ぶ。お金を足せば同じ部品を2種類（例：ダウンフォース型とストレート型）作れる。"])}
     ${sec("7. セーブ（{i:save}）", ["進み具合は自動で保存される。セーブ枠は3つ。別のチームを並行して遊べる。", "シーズンが終わったときと開幕の直前に、自動でバックアップが残る。失敗したらその時点に戻せる。", "スマホとPCで続きを遊ぶときは「ファイルに書き出す」→ もう一方で「ファイルから読み込む」。", "ブラウザのデータを消すと枠もバックアップも消える。大事なところでファイルに書き出しておく。"])}
-    ${sec("コツ", ["ソフトは速いが減りが早い。予選で使うと決勝用の新品が減る。", "冷静さの低いドライバーに「攻める」を長く続けさせない。", "お金が余ったら施設へ。予算上限に余裕があればパーツ開発へ。"])}
+    ${sec("コツ", ["ソフトは速いが減りが早い。予選で使うと決勝用の新品が減る。", "冷静さの低いドライバーに「攻める」を長く続けさせない。", "施設もパーツ開発も予算上限を使う。上位チームほど、どちらに回すかの判断が要る。"])}
     <h4 style="margin:12px 0 4px">画面ごとのガイド</h4><div class="row"><button class="b" id="gReset">もう一度最初から出す</button><button class="b" id="gOff">${GSEEN.off ? "出すようにする" : "すべて出さない"}</button></div>
     <button class="b p big" data-x style="margin-top:12px">閉じる</button>`);
   $("#gReset").onclick = () => { GSEEN = {}; gSave(); closeModal(); toast("ガイドを最初から出します"); boot(); };
@@ -2281,8 +2291,8 @@ function offseason() {
       <div class="card"><h3>引き抜ける人</h3>${s.staffPool.slice().sort((a, b) => b.skill - a.skill).map(x => { const now = t.staff[x.kind].skill; return `<div class="pick"><div class="sp"><b>${esc(x.name)}</b><div class="small muted">${x.kind === "strat" ? "戦略担当" : "ピットクルー"}・腕 ${x.skill}<span class="${x.skill > now ? "good" : "bad"}">（今の人 ${now}）</span>・年俸${money(x.salary)}</div></div><button class="b" data-hire="${x.id}">${money(x.salary * 2)} で雇う</button></div>`; }).join("")}</div>`;
   } else if (st === 5) {
     const bo = s.buyOffer, boHtml = bo ? `<div class="card selc"><h3>{i:mail} ${esc(F1.BUYERS[bo.k].n)}の${esc(bo.buyer)} から買収の打診</h3><p class="small">受けると：今季の予算 <b>+${money(bo.now)}</b>・毎年のオーナー出資 <b>+${money(bo.owner)}</b>・チーム名が「<b>${esc(bo.name)}</b>」に変わる。オーナーの目標は「今季のコンストラクターズ ${bo.goal}位以内」、届かなければ来季からオーナー出資 −${money(bo.pen)}（届けば +$5M）。<br>断ると：独立を守ってチームの士気 +8。</p><div class="row"><button class="b p" data-bo="1">受ける</button><button class="b" data-bo="0">断る（士気 +8）</button></div></div>` : "";
-    body = boHtml + `<div class="card"><h3>今季の予算 ${money(t.budget)}</h3>${ly ? `<div class="small">オーナー ${money(ly.owner)}＋スポンサー ${money(ly.sponsor)}＋賞金 ${money(ly.prize)}${ly.pay ? "＋持ち込み " + money(ly.pay) : ""}＋繰り越し ${money(ly.carry)}−給料 ${money(ly.sal)}${ly.fee ? "−PU代 " + money(ly.fee) : ""}</div>` : ""}<p class="small muted">開発の予算上限は ${money(s.regs.cap)}。施設は上限の外。オフのうちに工事を始めると、序盤のうちに完成する。</p></div>
-      ${Object.entries(F1.FACS).map(([k, f]) => { const L = F1.fl(t, k), b = (t.build || []).find(x => x.k === k), c = F1.facCost(L); return `<div class="pick"><div class="sp"><b>${f.i} ${f.n} Lv${L}</b><div class="small muted">${f.e(L)}${L < 10 ? " → " + f.e(L + 1) : ""}</div>${facAgeHtml(t, k)}</div><div>${b ? `<span class="tag">{i:build} ${b.renew ? "更新中" : "Lv" + b.to + "へ工事中"}</span>` : (L >= 10 ? '<span class="tag gold">最大</span>' : `<button class="b" data-fac="${k}" ${(t.build || []).length >= 2 || t.budget < c ? "disabled" : ""}>${money(c)}・${F1.facTime(L)}戦</button>`) + renewBtn(t, k)}</div></div>`; }).join("")}`;
+    body = boHtml + `<div class="card"><h3>今季の予算 ${money(t.budget)}</h3>${ly ? `<div class="small">オーナー ${money(ly.owner)}＋スポンサー ${money(ly.sponsor)}＋賞金 ${money(ly.prize)}${ly.pay ? "＋持ち込み " + money(ly.pay) : ""}＋繰り越し ${money(ly.carry)}−給料 ${money(ly.sal)}${ly.fee ? "−PU代 " + money(ly.fee) : ""}</div>` : ""}<p class="small muted">開発の予算上限は ${money(s.regs.cap)}。今季すでに入っている分：施設の償却 ${money((t.capFix || {}).dep || 0)}・レースエンジニアの年俸 ${money((t.capFix || {}).eng || 0)}（ドライバー・戦略担当・ピットクルー責任者の給料は上限の外）。施設の工事費は4年に分けて上限に入る。オフのうちに工事を始めると、序盤のうちに完成する。</p></div>
+      ${Object.entries(F1.FACS).map(([k, f]) => { const L = F1.fl(t, k), b = (t.build || []).find(x => x.k === k), c = F1.facCost(L); return `<div class="pick"><div class="sp"><b>${f.i} ${f.n} Lv${L}</b><div class="small muted">${f.e(L)}${L < 10 ? " → " + f.e(L + 1) : ""}</div>${facAgeHtml(t, k)}</div><div>${b ? `<span class="tag">{i:build} ${b.renew ? "更新中" : "Lv" + b.to + "へ工事中"}</span>` : (L >= 10 ? '<span class="tag gold">最大</span>' : `<button class="b" data-fac="${k}" ${(t.build || []).length >= 2 || t.budget < c || !F1.capOk(t, c) ? "disabled" : ""}>${money(c)}・${F1.facTime(L)}戦<br><small>上限 ${money(F1.depQ(c))}×4年</small></button>`) + renewBtn(t, k)}</div></div>`; }).join("")}`;
   } else {
     const cal = s.calendar.map((id, i) => F1.TRACKS[id]);
     const td = F1.testDays(), done = s.testDone === s.season, df = F1.testDefault(), TA = U.testA = U.testA && U.testA.season === s.season ? U.testA : Object.assign({ season: s.season }, df), used = TA.aero + TA.chassis + TA.rel;
@@ -2862,12 +2872,12 @@ function vTeam() {
     body = stCard(t.staff.strat, "strat") + stCard(t.staff.crew, "crew") + engHtml(t) + `<div class="card"><h3>引き抜ける人</h3><p class="small muted">雇うには年俸2年分の契約金がかかります。今の人と入れ替わります。</p>${s.staffPool.slice().sort((a, b) => b.skill - a.skill).map(st => `<div class="pick"><div class="sp"><b>${esc(st.name)}</b><div class="small muted">${st.kind === "strat" ? "戦略担当" : "ピットクルー"}・腕 ${st.skill}・年俸${money(st.salary)}</div></div><button class="b" data-hire="${st.id}">${money(st.salary * 2)} で雇う</button></div>`).join("")}</div>`;
   } else if (sub === "fac") {
     const bl = t.build || [], pip = L => Array.from({ length: 10 }, (_, i) => `<span style="display:inline-block;width:9px;height:9px;margin-right:2px;border-radius:2px;background:${i < L ? "var(--acc)" : "var(--chip)"}"></span>`).join("");
-    body = `<div class="card"><h3>施設</h3><p class="small muted">施設はレベル1〜10。お金を払って工事すると数戦で完成します。建てて5シーズン目のオフに古くなって Lv−1（その後は2シーズンごと）。「更新」すれば古さが0に戻ります。空力の大改定の年は風洞・CFD とシミュレーターが −1。費用は開発の予算上限には数えません（設備投資）。工事は同時に2つまで、シーズンが終わると工事中のものも完成します。ライバルも少しずつ建てています。</p><p>予算 <b>${money(t.budget)}</b>　工事中 ${bl.length}/2</p></div>`
+    body = `<div class="card"><h3>施設</h3><p class="small muted">施設はレベル1〜10。お金を払って工事すると数戦で完成します。建てて5シーズン目のオフに古くなって Lv−1（その後は2シーズンごと）。「更新」すれば古さが0に戻ります。空力の大改定の年は風洞・CFD とシミュレーターが −1。費用は4年に分けて予算上限に入ります（1年目は工事を始めたとき、残りは次の3シーズンの頭に）。工事は同時に2つまで、シーズンが終わると工事中のものも完成します。ライバルも少しずつ建てています。</p><p>予算 <b>${money(t.budget)}</b>　予算上限の残り <b>${money(Math.round((s.regs.cap - (s.spent[t.id] || 0)) * 10) / 10)}</b>　工事中 ${bl.length}/2</p>${F1.depNow(t) ? `<p class="small muted">来季以降も上限に入る施設の分：年 ${money(Math.round(F1.depNow(t) * 10) / 10)}</p>` : ""}</div>`
       + Object.entries(F1.FACS).map(([k, f]) => { const L = F1.fl(t, k), b = bl.find(x => x.k === k), cost = F1.facCost(L), tm = F1.facTime(L);
         return `<div class="card"><div class="row"><b class="sp">${f.i} ${f.n}</b><span>Lv <b>${L}</b></span></div><div style="margin:4px 0">${pip(L)}</div><p class="small muted" style="margin:2px 0">${f.d}</p>
         <div class="small">今：${f.e(L)}</div>${L < 10 ? `<div class="small muted">Lv${L + 1}：${f.e(L + 1)}</div>` : ""}
         ${facAgeHtml(t, k)}
-        <div style="margin-top:6px">${b ? `<span class="tag">{i:build} ${b.renew ? "更新中" : "工事中 → Lv" + b.to}（あと${Math.max(1, b.due - s.round)}戦）</span>` : (L >= 10 ? '<span class="tag gold">最大レベル</span>' : `<button class="b" data-fac="${k}" ${bl.length >= 2 || t.budget < cost ? "disabled" : ""}>Lv${L + 1} へ　${money(cost)}・${tm}戦</button>`) + renewBtn(t, k)}</div></div>`; }).join("")
+        <div style="margin-top:6px">${b ? `<span class="tag">{i:build} ${b.renew ? "更新中" : "工事中 → Lv" + b.to}（あと${Math.max(1, b.due - s.round)}戦）</span>` : (L >= 10 ? '<span class="tag gold">最大レベル</span>' : `<button class="b" data-fac="${k}" ${bl.length >= 2 || t.budget < cost || !F1.capOk(t, cost) ? "disabled" : ""}>Lv${L + 1} へ　${money(cost)}・${tm}戦</button><div class="small muted">予算上限に ${money(F1.depQ(cost))}×4年${!F1.capOk(t, cost) ? "（今季は上限に余裕がない）" : ""}</div>`) + renewBtn(t, k)}</div></div>`; }).join("")
       + `<div class="card"><h3>ライバルの施設（合計レベル）</h3>${s.teams.slice().sort((a, b) => Object.keys(F1.FACS).reduce((x, k) => x + F1.fl(b, k), 0) - Object.keys(F1.FACS).reduce((x, k) => x + F1.fl(a, k), 0)).map(x => `<div class="small" style="padding:2px 0">${x.id === t.id ? "<b>" : ""}${esc(x.short)}${x.id === t.id ? "</b>" : ""}：${Object.keys(F1.FACS).reduce((a, k) => a + F1.fl(x, k), 0)} / 70</div>`).join("")}</div>`;
   } else if (sub === "money") {
     const ly = t.lastYear, sal = t.drivers.reduce((a, id) => a + F1.drv(id).salary, 0) + t.staff.strat.salary + t.staff.crew.salary;
