@@ -203,7 +203,9 @@ const F1 = (() => {
     pu: { n: "パワーユニットの大改定", d: "エンジンが作り直しになる。ワークスは来年のPUに投資できる。カスタマーは供給元しだい。", big: 1 },
     cap: { n: "予算上限の見直し", d: "開発に使えるお金の上限が変わる。下がるとお金持ちチームの有利が減る。", big: 0 },
     tyre: { n: "タイヤの性格が変わる", d: "タイヤが減りやすく（または減りにくく）なる。戦略の重みが変わる。", big: 0 },
-    fuel: { n: "燃料規制の強化", d: "1レースで使える燃料が減る。燃料セーブの重みが増す。", big: 0 }
+    fuel: { n: "燃料規制の強化", d: "1レースで使える燃料が減る。燃料セーブの重みが増す。", big: 0 },
+    split: { n: "PU の配分変更", d: "エンジンと電気の出力の比率が変わる。エンジン寄りのメーカーと電気寄りのメーカーで有利不利が動く。", big: 0 },
+    test: { n: "プレシーズンテストの日数変更", d: "開幕前のテストの日数が変わる。多いほど新車を測る余裕ができ、開幕の故障も減らしやすい。", big: 0 }
   };
 
   // ---- 生成 ----
@@ -250,7 +252,13 @@ const F1 = (() => {
   const me = () => S.teams[S.my];
   const drv = id => S.drivers[id];
   const pu = id => S.pus[id];
-  const puPower = tm => pu(tm.pu).lvl + (tm.works ? 1.5 : 0);
+  const CHR0 = { mz: 2, fr: 3, ht: -3, fd: -2, ad: 1 }; // 最初の5社の性格（+ エンジン寄り／− 電気寄り）
+  const puChr = p => { if (p.chr == null) p.chr = CHR0[p.id] != null ? CHR0[p.id] : ri(-4, 4); return p.chr; };
+  const puSplit = () => S.regs.split || 0.53; // エンジンの比率（2026年 53:47）
+  const puW = tr => clamp(puSplit() + ((tr ? tr.pw : 0.5) - 0.5) * 0.2, 0.3, 0.8);
+  const puPowerT = (tm, tr) => { const p = pu(tm.pu); return p.lvl + puChr(p) * (2 * puW(tr) - 1) * 2 + (tm.works ? 1.5 : 0); };
+  const puPower = tm => puPowerT(tm, null);
+  const chrLabel = c => c >= 2 ? "エンジン寄り" : c <= -2 ? "電気寄り" : "バランス型";
 
   function newGame(seed) {
     RS = (seed >>> 0) || ((Date.now() ^ 0x5bd1e995) >>> 0); uid = 1;
@@ -380,7 +388,16 @@ const F1 = (() => {
     if (dir > 0 && o.step === 2) { if (pu(me().pu).gone) return { ok: false, msg: pu(me().pu).name + " が撤退したので、来季の PU を選んでくれ" }; if (S.worksOffer) return { ok: false, msg: "ワークス提携の打診に答えてくれ" }; }
     if (dir > 0 && o.step === 5 && S.buyOffer) return { ok: false, msg: "買収の打診に答えてくれ" };
     o.step = clamp(o.step + dir, 0, 6); save(); return { ok: true }; }
-  function startSeason() { const tm = me(); if (tm.drivers.length < 2 || tm.drivers.some(id => drv(id).expiring)) return { ok: false, msg: "ドライバーが決まっていません" }; if (pu(tm.pu).gone) return { ok: false, msg: "PU を選んでくれ（" + pu(tm.pu).name + " は撤退した）" }; if (S.worksOffer || S.buyOffer) return { ok: false, msg: "打診に答えてくれ" }; backup("第" + S.season + "シーズン 開幕直前（オフの準備のあと）"); S.off = null; S.phase = "season"; S.ncBonus = 0; setATR(true); news("{i:swirl} ATR（風洞・CFD の枠）：今季前半は " + atrPct(tm) + "%（昨季のコンストラクターズ順位で決まる。1位70%〜最下位115%。空力の開発の伸びにそのまま、シャシーには半分かかる）"); rollAbs(true); msLaunch(); save(); return { ok: true }; }
+  // ---- プレシーズンテスト ----
+  const testDays = () => S.regs.test || 3, EARLY_N = 4, earlyK = d => Math.max(1, Math.round((1.6 - 0.2 * d) * 100) / 100);
+  function testDefault() { const tm = me(), n = testDays(), a = specOf(tm, "aero").known ? 0 : 1, c = specOf(tm, "chassis").known ? 0 : 1; return { aero: Math.min(a, n), chassis: Math.min(c, Math.max(0, n - a)), rel: Math.max(0, n - a - c) }; }
+  function runTest(alloc) { if (S.testDone === S.season) return { ok: false, msg: "今季のテストは済んでいる" }; const tm = me(), n = testDays(); alloc = alloc || testDefault();
+    let a = Math.max(0, alloc.aero | 0), c = Math.max(0, alloc.chassis | 0), r = Math.max(0, alloc.rel | 0); if (a + c + r > n) return { ok: false, msg: "テストは" + n + "日まで" }; r += n - a - c - r;
+    const out = []; [["aero", a], ["chassis", c]].forEach(([p, d]) => { if (!d) return; const sp = specOf(tm, p); if (!sp.known) { sp.known = true; out.push(PARTS[p][0] + "の本当の値：" + (p === "aero" ? AERO_K : CHAS_K).map(k => STAT_N[k] + sp[k] + "（予測" + sp.e[k] + "）").join("・")); } else r += d; });
+    tm.early = { season: S.season, k: earlyK(r) }; out.push("信頼性の確認 " + r + "日：開幕から" + EARLY_N + "戦の故障 ×" + tm.early.k);
+    S.teams.forEach(t => { if (t.id !== S.my) t.early = { season: S.season, k: earlyK(Math.max(0, n - 1 - (rnd() < 0.3 ? 1 : 0))) }; }); // CPU はだいたい1日を測るのに使い、残りを信頼性に
+    S.testDone = S.season; news("{i:wrench} プレシーズンテスト（" + n + "日）：" + out.join("／")); save(); return { ok: true, msg: "テストを走った（" + n + "日）", out }; }
+  function startSeason() { if (S.testDone !== S.season && S.my != null && me().drivers.length >= 2) runTest(null); /* テストを走らずに開幕したら、おすすめの振り分けで走る */ const tm = me(); if (tm.drivers.length < 2 || tm.drivers.some(id => drv(id).expiring)) return { ok: false, msg: "ドライバーが決まっていません" }; if (pu(tm.pu).gone) return { ok: false, msg: "PU を選んでくれ（" + pu(tm.pu).name + " は撤退した）" }; if (S.worksOffer || S.buyOffer) return { ok: false, msg: "打診に答えてくれ" }; backup("第" + S.season + "シーズン 開幕直前（オフの準備のあと）"); S.off = null; S.phase = "season"; S.ncBonus = 0; setATR(true); news("{i:swirl} ATR（風洞・CFD の枠）：今季前半は " + atrPct(tm) + "%（昨季のコンストラクターズ順位で決まる。1位70%〜最下位115%。空力の開発の伸びにそのまま、シャシーには半分かかる）"); rollAbs(true); msLaunch(); save(); return { ok: true }; }
   function migrate() {
     if (!S.nations) initWorld();
     // 1回だけ：結果が調子に効く仕組み（2026-11-08）より前に、不調・スランプ中に優勝していた分を反映（直近3戦に優勝があれば）
@@ -420,7 +437,7 @@ const F1 = (() => {
 
   // ---- 速さ ----
   // 直線＝PU と空気抵抗の少なさ、コーナー＝ダウンフォースと（高速/低速の割合で）シャシー
-  const carPace = (tm, tr) => { const c = tm.car, hs = tr.hs == null ? 0.5 : tr.hs; return (puPower(tm) * 0.65 + c.drag * 0.35) * tr.pw + (c.df * 0.55 + (c.high * hs + c.low * (1 - hs)) * 0.45) * (1 - tr.pw); };
+  const carPace = (tm, tr) => { const c = tm.car, hs = tr.hs == null ? 0.5 : tr.hs; return (puPowerT(tm, tr) * 0.65 + c.drag * 0.35) * tr.pw + (c.df * 0.55 + (c.high * hs + c.low * (1 - hs)) * 0.45) * (1 - tr.pw); };
   // 今のマシンの状態：自分の車の数値と、全チームの中での順位（相手の数値は出さない）
   function carRows() {
     const tm = me(), T = S.teams, defs = [["ダウンフォース", "df"], ["ストレート（最高速）", "drag"], ["低速コーナー", "low"], ["高速コーナー", "high"], ["タイヤの持ち", "tyre"], ["信頼性", "rel"]];
@@ -795,7 +812,7 @@ const F1 = (() => {
     const hot = Math.max(0, 60 - d.calm) / 100 * (1 - moraleB(tm) * 0.15) * (c.stuck > 2 ? 0.02 : 0.004) * (c.pace === "push" ? 2 : 1);
     // 故障（マシンの信頼性）とドライバーのミス（状況しだい）を分ける。実際のリタイアは 接触≈50%・故障≈35%・単独ミス≈15%（調査メモ §6.1）
     // ミスは前後1秒以内の競り合い・攻めのペース・タイヤの寿命切れ・ピット直後の冷えたタイヤ・濡れた路面で起きやすく、何もない乾いた路面ではほとんど起きない
-    const forming = !!(R.rs && R.rs.go && R.t < R.rs.go + 1), relD = S.evNext && S.evNext.relD[c.id] || 1, pMech = (100 - tm.car.rel) / 100 * MECH_K * relD;
+    const forming = !!(R.rs && R.rs.go && R.t < R.rs.go + 1), relD = S.evNext && S.evNext.relD[c.id] || 1, pMech = (100 - tm.car.rel) / 100 * MECH_K * relD * (tm.early && tm.early.season === S.season && S.round < EARLY_N ? tm.early.k : 1);
     const near = gapNear(R, c), lifeT = TYRE[c.comp].life / (tr.wear * S.regs.wear), why2 = [];
     if (near < 1.0 && !R.sc && !R.vsc) why2.push(["バトル中のミス", 2.5]); if (c.pace === "push") why2.push(["攻めすぎ", 1.5]); if (["S", "M", "H"].includes(c.comp) && c.age > lifeT) why2.push(["タイヤの寿命切れ", 2]); if (c.lastPit === c.lap - 1) why2.push(["冷えたタイヤ", 1]); if (R.wet > 0.05) why2.push(["濡れた路面", 1 + R.wet * 4]);
     const ctx = why2.reduce((a, x) => a + x[1], 0), pErr = (((100 - d.cons) / 100 * ERR_K + (d.nat === tr.c && d.calm < 50 ? 0.0003 : 0)) * (ctx || 0.08) + hot) * (R.sc || R.vsc ? 0.2 : 1) * (forming ? 0 : 1);
@@ -1887,8 +1904,10 @@ const F1 = (() => {
     Object.values(S.gp).forEach(g => { if (g.isNew && g.left < 3) g.isNew = false; });
     rec.calChange = changes;
   }
-  function planReg() { const lastBig = S.history.slice().reverse().findIndex(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n); const since = lastBig < 0 ? S.season : lastBig; const big = since >= 3 && rnd() < 0.6 || since >= 5; const lastType = (S.history.slice().reverse().find(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n) || {}).reg; const type = big ? (lastType === REG_TYPES.aero.n ? "pu" : lastType === REG_TYPES.pu.n ? "aero" : pick(["aero", "pu"])) : pick(["cap", "tyre", "fuel", null]); return type ? Object.assign({ season: S.season + 1, type }, type === "tyre" ? { wear: pick([0.85, 1.15, 1.25]) } : {}) : null; }
-  const regNote = nx => { if (!nx) return ""; if (nx.type === "tyre") { if (!nx.wear) nx.wear = pick([0.85, 1.15, 1.25]); const up = nx.wear > S.regs.wear; return up ? "タイヤが減りやすくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが難しくなり、タイヤ管理の上手いドライバーとタイヤに強い車が有利" : "タイヤが減りにくくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが増え、予選の速さとコース上の順位が大事に"; } return ""; };
+  function planReg() { const lastBig = S.history.slice().reverse().findIndex(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n); const since = lastBig < 0 ? S.season : lastBig; const big = since >= 3 && rnd() < 0.6 || since >= 5; const lastType = (S.history.slice().reverse().find(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n) || {}).reg; const type = big ? (lastType === REG_TYPES.aero.n ? "pu" : lastType === REG_TYPES.pu.n ? "aero" : pick(["aero", "pu"])) : pick(["cap", "tyre", "fuel", "split", "test", null]); return type ? Object.assign({ season: S.season + 1, type }, type === "tyre" ? { wear: pick([0.85, 1.15, 1.25]) } : type === "split" ? { split: clamp(Math.round((puSplit() + (puSplit() < 0.58 ? 0.05 : pick([-0.05, 0.05]))) * 100) / 100, 0.45, 0.65) } : type === "test" ? { test: (S.regs.test || 3) === 3 ? 4 : 3 } : {}) : null; }
+  const regNote = nx => { if (!nx) return "";
+    if (nx.type === "split") { if (!nx.split) nx.split = clamp(puSplit() + 0.05, 0.45, 0.65); const up = nx.split > puSplit(), pc = x => Math.round(x * 100) + ":" + Math.round((1 - x) * 100), gain = Object.values(S.pus).filter(p => puAvail(p, S.season) && (up ? puChr(p) >= 2 : puChr(p) <= -2)).map(p => p.name); return "エンジン：電気 " + pc(puSplit()) + " → " + pc(nx.split) + "。" + (up ? "エンジン寄り" : "電気寄り") + "のメーカー" + (gain.length ? "（" + gain.join("・") + "）" : "") + "が有利"; }
+    if (nx.type === "test") { if (!nx.test) nx.test = (S.regs.test || 3) === 3 ? 4 : 3; return "プレシーズンテストが " + (S.regs.test || 3) + "日 → " + nx.test + "日"; } if (nx.type === "tyre") { if (!nx.wear) nx.wear = pick([0.85, 1.15, 1.25]); const up = nx.wear > S.regs.wear; return up ? "タイヤが減りやすくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが難しくなり、タイヤ管理の上手いドライバーとタイヤに強い車が有利" : "タイヤが減りにくくなる（×" + S.regs.wear + " → ×" + nx.wear + "）。1ストップが増え、予選の速さとコース上の順位が大事に"; } return ""; };
   function applyReg(reg) {
     if (!reg) return;
     const t = reg.type; if (REG_TYPES[t].big) S.regs.era = "第" + (S.history.filter(h => h.reg === REG_TYPES.aero.n || h.reg === REG_TYPES.pu.n).length + 2) + "世代";
@@ -1896,6 +1915,8 @@ const F1 = (() => {
     if (t === "aero") S.teams.forEach(tm => { initFac(tm); ["wt", "sim"].forEach(k => { if (tm.fl[k] > 1) { tm.fl[k]--; if (tm.id === S.my) news("{i:warn} 空力の大改定で " + FACS[k].n + " が Lv" + tm.fl[k] + " に（新しい規則に合わせた設備が要る）"); } }); });
     if (t === "pu") Object.values(S.pus).forEach(p => { p.lvl = clamp(r1(70 + p.dev * 0.08 + Math.sqrt(p.nextInv) * 1.5 + gauss() * 3), 60, 95); });
     if (t === "cap") S.regs.cap = S.regs.cap >= 140 || (S.regs.cap > 110 && rnd() < 0.6) ? Math.max(100, S.regs.cap - 20) : Math.min(170, S.regs.cap + 20);
+    if (t === "split") S.regs.split = reg.split || clamp(puSplit() + 0.05, 0.45, 0.65);
+    if (t === "test") S.regs.test = reg.test || ((S.regs.test || 3) === 3 ? 4 : 3);
     if (t === "tyre") S.regs.wear = r1(reg.wear || pick([0.85, 1.15, 1.25]));
     if (t === "fuel") S.regs.fuel = r1(Math.min(1.12, S.regs.fuel + 0.05));
     news("規則変更：" + REG_TYPES[t].n + "。" + REG_TYPES[t].d);
@@ -1940,7 +1961,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2211,7 +2232,7 @@ function offseason() {
   } else if (st === 2) {
     const cur = F1.pu(t.pu);
     body = `<div class="card"><h3>パワーユニット（PU）</h3>${t.works ? `<p>ワークスチームなので自社の <b>${esc(cur.name)}</b> を使う（性能 ${rk(Math.round(cur.lvl))}）。PU の開発はマシン画面から。</p>`
-      : `<p class="small muted">来季の PU の供給元を選ぶ。性能が高いほど直線の長いコースで速いが、年間の費用も高い。1つのメーカーが供給できるのは${F1.PU_MAX}チームまで。費用の差額はすぐ予算に反映される。</p>`}
+      : `<p class="small muted">来季の PU の供給元を選ぶ。性能が高いほど直線の長いコースで速いが、年間の費用も高い。今の規則はエンジン：電気＝${Math.round(F1.puSplit() * 100)}:${Math.round(100 - F1.puSplit() * 100)}。エンジン寄りのメーカーは直線の長いコースとエンジンの比率が高い規則で、電気寄りはブレーキの多いコースと電気の比率が高い規則で強い。1つのメーカーが供給できるのは${F1.PU_MAX}チームまで。費用の差額はすぐ予算に反映される。</p>`}
       ${s.nextReg ? `<p class="small">予告：第${s.nextReg.season}シーズンに「${esc(F1.REG_TYPES[s.nextReg.type].n)}」${s.nextReg.type === "pu" ? "（PU の勢力図が変わる。開発力の高いメーカーが有利）" : F1.regNote(s.nextReg) ? "（" + esc(F1.regNote(s.nextReg)) + "）" : ""}</p>` : ""}</div>
       ${cur.gone ? `<div class="card selc"><h3>{i:warn} ${esc(cur.name)} が撤退した</h3><p class="small">来季の PU を下から選んでくれ（選ぶまで次へ進めない）。${t.works ? "" : ""}</p></div>` : ""}
       ${cur.leave === s.season && !cur.gone ? `<div class="card"><p class="bad small">{i:warn} ${esc(cur.name)} は第${cur.leave}シーズン限りで撤退する。今季はそのまま使えるが、来季のオフには選び直しになる${t.works ? "（ワークスの立場も失う）" : ""}。</p></div>` : ""}
@@ -2219,7 +2240,7 @@ function offseason() {
       ${Object.values(s.pus).filter(p => p.worksFor === t.id && p.join > s.season && !p.gone).map(p => `<div class="card"><p class="small">{i:bolt} 第${p.join}シーズンから ${esc(p.name)} のワークスチームになる予定（そのときに自動で切り替わる）。</p></div>`).join("")}
       ${Object.values(s.pus).filter(p => !p.gone && p.join > s.season).map(p => `<div class="card"><div class="row"><b class="sp">${esc(p.name)}</b><span class="tag">参入予定（第${p.join}シーズンから）</span></div><div class="small">性能 ?（走るまで分からない）・開発力 ${rk(Math.round(p.dev))}・年間 ${money(p.fee)}${p.worksFor != null ? "・ワークス：" + esc(s.teams[p.worksFor].name) : ""}</div><div class="small muted">次のオフから契約できる。</div></div>`).join("")}
       ${Object.values(s.pus).filter(p => F1.puAvail(p, s.season)).sort((a, b) => b.lvl - a.lvl).map(p => { const us = F1.puUsers(p.id), on = p.id === t.pu, full = !on && us.length >= F1.PU_MAX, cf = cur.gone ? 0 : cur.fee;
-        return `<div class="card ${on ? "selc" : ""}"><div class="row"><b class="sp">${esc(p.name)}</b>${p.leave === s.season ? `<span class="tag" style="color:#e10600">第${p.leave}シーズン限りで撤退</span>` : ""}${p.fresh && p.join === s.season ? '<span class="tag">新規参入</span>' : ""}${on ? '<span class="tag gold">契約中</span>' : ""}</div><div class="small">性能 ${rk(Math.round(p.lvl))}・開発力 ${rk(Math.round(p.dev))}・年間 ${money(p.fee)}${!on && !t.works ? `<span class="${p.fee > cf ? "bad" : "good"}">（今より ${p.fee > cf ? "+" : ""}${money(p.fee - cf)}）</span>` : ""}</div><div class="small muted">使っているチーム：${us.map(x => esc(x.short)).join("・") || "なし"}（${us.length}/${F1.PU_MAX}）</div>
+        return `<div class="card ${on ? "selc" : ""}"><div class="row"><b class="sp">${esc(p.name)}</b>${p.leave === s.season ? `<span class="tag" style="color:#e10600">第${p.leave}シーズン限りで撤退</span>` : ""}${p.fresh && p.join === s.season ? '<span class="tag">新規参入</span>' : ""}${on ? '<span class="tag gold">契約中</span>' : ""}</div><div class="small">性能 ${rk(Math.round(p.lvl))}・${F1.chrLabel(F1.puChr(p))}（エンジン ${Math.round(p.lvl + F1.puChr(p))}／電気 ${Math.round(p.lvl - F1.puChr(p))}）・開発力 ${rk(Math.round(p.dev))}・年間 ${money(p.fee)}${!on && !t.works ? `<span class="${p.fee > cf ? "bad" : "good"}">（今より ${p.fee > cf ? "+" : ""}${money(p.fee - cf)}）</span>` : ""}</div><div class="small muted">使っているチーム：${us.map(x => esc(x.short)).join("・") || "なし"}（${us.length}/${F1.PU_MAX}）</div>
         ${!t.works && !on ? `<button class="b" style="margin-top:6px" data-pu="${p.id}" ${full ? "disabled" : ""}>${full ? "供給先がいっぱい" : "これに乗り換える"}</button>` : ""}</div>`; }).join("")}`;
   } else if (st === 3) {
     const nc = o.newCar, K = { aero: ["df", "drag"], chassis: ["low", "high", "tyre"] }, SN = { df: "ダウンフォース", drag: "ストレート", low: "低速", high: "高速", tyre: "タイヤ" };
@@ -2250,7 +2271,12 @@ function offseason() {
       ${Object.entries(F1.FACS).map(([k, f]) => { const L = F1.fl(t, k), b = (t.build || []).find(x => x.k === k), c = F1.facCost(L); return `<div class="pick"><div class="sp"><b>${f.i} ${f.n} Lv${L}</b><div class="small muted">${f.e(L)}${L < 10 ? " → " + f.e(L + 1) : ""}</div>${facAgeHtml(t, k)}</div><div>${b ? `<span class="tag">{i:build} ${b.renew ? "更新中" : "Lv" + b.to + "へ工事中"}</span>` : (L >= 10 ? '<span class="tag gold">最大</span>' : `<button class="b" data-fac="${k}" ${(t.build || []).length >= 2 || t.budget < c ? "disabled" : ""}>${money(c)}・${F1.facTime(L)}戦</button>`) + renewBtn(t, k)}</div></div>`; }).join("")}`;
   } else {
     const cal = s.calendar.map((id, i) => F1.TRACKS[id]);
-    body = `<div class="card"><h3>第${s.season}シーズン 開幕へ</h3><p>ドライバー：${t.drivers.map(id => `<b>${esc(F1.drv(id).name)}</b>`).join("・")}</p><p>PU：${esc(F1.pu(t.pu).name)}　予算：${money(t.budget)}</p>${s.nextReg ? `<p class="small">予告：第${s.nextReg.season}シーズンに「${esc(F1.REG_TYPES[s.nextReg.type].n)}」</p>` : ""}
+    const td = F1.testDays(), done = s.testDone === s.season, df = F1.testDefault(), TA = U.testA = U.testA && U.testA.season === s.season ? U.testA : Object.assign({ season: s.season }, df), used = TA.aero + TA.chassis + TA.rel;
+    const tRow = (k, name, hint) => `<div class="pick"><div class="sp"><b>${name}</b><div class="small muted">${hint}</div></div><div><button class="b" data-ta="${k}:-1" ${done || TA[k] <= 0 ? "disabled" : ""}>−</button> <b>${TA[k]}日</b> <button class="b" data-ta="${k}:1" ${done || used >= td ? "disabled" : ""}>＋</button></div></div>`;
+    const aK = F1.specOf(t, "aero").known, cK = F1.specOf(t, "chassis").known;
+    const testCard = `<div class="card ${done ? "" : "selc"}"><h3>{i:wrench} プレシーズンテスト（${td}日）</h3><p class="small muted">開幕前のテストの日を振り分ける。測ると新車の本当の値が開幕前に分かる（悪ければマシン画面で前の車に戻せる）。信頼性の確認が少ないと、開幕から4戦は故障が増える（0日で×1.6、1日ごとに −0.2）。</p>
+      ${done ? `<p class="small">${(s.news || []).map(n => n.t || n).find(x => /プレシーズンテスト/.test(x)) ? esc((s.news || []).map(n => n.t || n).find(x => /プレシーズンテスト/.test(x)).replace(/^\{i:\w+\}\s*/, "")) : "走った"}</p>` : tRow("aero", "空力を測る", aK ? "もう分かっている（使うと信頼性に回る）" : "新しい空力の本当の値が分かる") + tRow("chassis", "シャシーを測る", cK ? "もう分かっている（使うと信頼性に回る）" : "新しいシャシーの本当の値が分かる") + tRow("rel", "信頼性の確認", "今の振り分けで開幕から4戦の故障 ×" + F1.earlyK(TA.rel + (td - used) + (aK ? TA.aero : 0) + (cK ? TA.chassis : 0))) + `<button class="b p" data-trun="1" style="margin-top:6px">テストを走る（${td}日）</button><span class="small muted">　走らずに開幕すると、おすすめの振り分けで走る</span>`}</div>`;
+    body = testCard + `<div class="card"><h3>第${s.season}シーズン 開幕へ</h3><p>ドライバー：${t.drivers.map(id => `<b>${esc(F1.drv(id).name)}</b>`).join("・")}</p><p>PU：${esc(F1.pu(t.pu).name)}　予算：${money(t.budget)}</p>${s.nextReg ? `<p class="small">予告：第${s.nextReg.season}シーズンに「${esc(F1.REG_TYPES[s.nextReg.type].n)}」</p>` : ""}
       <h4 style="margin:8px 0 4px">カレンダー</h4><div class="small">${cal.map((tr, i) => `${i + 1}. ${nb(tr.c)}${esc(tr.name)}`).join("<br>")}</div></div>`;
   }
   const last = st === OFF_STEPS.length - 1;
@@ -2269,6 +2295,8 @@ function offseason() {
   engBind(offseason);
   document.querySelectorAll("[data-fac]").forEach(b => b.onclick = () => go(() => F1.buildFac(b.dataset.fac)));
   document.querySelectorAll("[data-ren]").forEach(b => b.onclick = () => go(() => F1.renewFac(b.dataset.ren)));
+  document.querySelectorAll("[data-ta]").forEach(b => b.onclick = () => { const [k, d] = b.dataset.ta.split(":"); U.testA[k] = Math.max(0, U.testA[k] + +d); offseason(); });
+  document.querySelectorAll("[data-trun]").forEach(b => b.onclick = () => go(() => F1.runTest({ aero: U.testA.aero, chassis: U.testA.chassis, rel: U.testA.rel })));
   const ncChoice = () => { const ch = {}; ["aero", "chassis", "rel"].forEach(p => { const f = document.querySelector(`[data-ncf="${p}"]`), z = document.querySelector(`[data-ncs="${p}"]`); ch[p] = { focus: f ? f.value : "bal", size: z ? +z.value : 0 }; });
     ["aero", "chassis"].forEach(p => { const c = document.querySelector(`[data-nc2="${p}"]`), f = document.querySelector(`[data-ncf="${p}2"]`); if (c && c.checked) ch[p + "2"] = { on: true, focus: f.value }; }); return ch; };
   const ncShow = () => { if ($("#ncc")) { const c = F1.ncCost(ncChoice()), r = F1.ncRoom(ME()); $("#ncc").textContent = "合計 " + money(c) + (c > r ? "（使える額 " + money(r) + " を超えている）" : ""); } };
