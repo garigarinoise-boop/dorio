@@ -5560,6 +5560,8 @@ function returnAllToLineup(p){
   // 先に4ゾーンから全部抜き出してから振り分ける（戻り先不明分をmainへ戻す時に同じ配列をループし続けないため）
   const toMove=[];
   ["main","b1","b2","b3"].forEach(zk=>{const arr=G.zones[p][zk];while(arr.length)toMove.push(arr.shift());});
+  // ZONE は相方の打者より後に処理する（先だと相方を拾えず、別々に得点・待機してしまう）
+  toMove.sort((x,y)=>(x.zone?1:0)-(y.zone?1:0));
   const handled=new Set();
   let toLineup=0,unresolved=0,toMound=0;
   toMove.forEach(c=>{
@@ -5624,6 +5626,8 @@ function resolveOut(p){
   const nextSlot=nextOrderSlot(p);
   const toMove=[];
   while(G.zones[p].main.length)toMove.push(G.zones[p].main.shift());
+  // ZONE は相方の打者より後に処理する（先だと相方を拾えず、別々に得点・待機してしまう）
+  toMove.sort((x,y)=>(x.zone?1:0)-(y.zone?1:0));
   const handled=new Set();
   toMove.forEach(c=>{
     if(handled.has(c))return;handled.add(c);
@@ -5650,6 +5654,8 @@ function resolveHit(p,bases){
     while(arr.length)toMove.push({c:arr.shift(),destBase:baseNum+bases,label:ZL["b"+baseNum]});
   }
   while(G.zones[p].main.length)toMove.push({c:G.zones[p].main.shift(),destBase:bases,label:"メインエリア"});
+  // ZONE は相方の打者より後に処理する（先だと相方を拾えず、別々に得点・待機してしまう）
+  toMove.sort((x,y)=>(x.c.zone?1:0)-(y.c.zone?1:0));
   const handled=new Set();
   toMove.forEach(({c,destBase,label})=>{
     if(handled.has(c))return;
@@ -5664,7 +5670,7 @@ function resolveHit(p,bases){
       scoreExtractedCard(p,c,partner);
     }else{
       const toKey="b"+destBase;
-      delete c.pairKey;c.down=!!DOWNZ[toKey];delete c.reveal;G.zones[p][toKey].push(c);
+      c.down=!!DOWNZ[toKey];delete c.reveal;G.zones[p][toKey].push(c);
       if(partner){partner.down=!!DOWNZ[toKey];delete partner.reveal;G.zones[p][toKey].push(partner);}
       pushLog(`${teamName(p)}: 「${c.name}」${label}→${ZL[toKey]}`);
     }
