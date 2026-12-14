@@ -4575,7 +4575,7 @@ const MOVE=[["lineup","打順"],["mound","登板"],["bench","控え"],["support"
   ["b3","三塁"],["b2","二塁"],["b1","一塁"],["hand","手札"],["md","Mデッキ↑上"],["od","Oデッキ"]];
 
 let G=null,db=null,docRef=null,saveTimer=null,sel=null,popEl=null,fieldDrag=null;
-let lastSyncedRev=0;   // 自分が最後に確認した「サーバーと一致しているrev」。衝突検知の基準値
+let syncBase=null,dirty=false,inFlight=false,held=null;   // 同期：最後に確認したサーバーの盤面／未送信の操作あり／送信中／送信中に届いた相手の盤面
 let lastDiceTs={p1:0,p2:0};   // ロール結果が前回と同じ数字でも「振った」ことが分かるようフラッシュさせる用
 let diceNotifyBaseline={p1:false,p2:false};   // 起動直後に既にあるロールではポップアップしないためのフラグ
 let undoStack=[],lastSnapshot=null;   // 「一手戻る」用。ローカルのみ・リロードで消える（DBには保存しない）
@@ -4876,53 +4876,39 @@ function snapshotG(){
   s.libExtra=computeLibExtra();
   return s;
 }
-function syncOuts(){
-  const b=G.board;if(!b)return;
+function syncOuts(g=G){
+  const b=g.board;if(!b)return;
   if(!b.outBase)b.outBase={p1:0,p2:0};
   const atk=b.half==="top"?"p1":"p2";
-  const cur=(G.zones[atk]&&G.zones[atk].out)?G.zones[atk].out.length:0;
+  const cur=(g.zones[atk]&&g.zones[atk].out)?g.zones[atk].out.length:0;
   b.outs=Math.max(0,Math.min(3,cur-(b.outBase[atk]||0)));
 }
 function save(skipUndo){
-  if(!skipUndo&&lastSnapshot){undoStack.push(lastSnapshot);if(undoStack.length>25)undoStack.shift();}
   G.rev=(G.rev||0)+1;G.updatedBy=clientId;
   syncOuts();
   const snap=snapshotG();
+  // 一手戻る用：自分の操作の前後を覚える（チャットやコインのようにログしか変わらないものは数えない）
+  if(!skipUndo&&lastSnapshot&&canon({...lastSnapshot,log:0,rev:0,updatedBy:0})!==canon({...snap,log:0,rev:0,updatedBy:0})){undoStack.push({before:lastSnapshot,after:JSON.parse(JSON.stringify(snap))});if(undoStack.length>25)undoStack.shift();}
   lastSnapshot=JSON.parse(JSON.stringify(snap));
   try{LS.setItem("dorio_g_"+GID,JSON.stringify(snap));
     LS.setItem("dorio_dl_p1",G.decklists.p1);LS.setItem("dorio_dl_p2",G.decklists.p2);}catch(e){}
-  if(docRef){clearTimeout(saveTimer);
-    saveTimer=setTimeout(()=>{
-      // 素朴な.set()による丸ごと上書きだと、相手とほぼ同時に別の操作をした時に
-      // 片方の変更が無言で消えることがあった（例: アウト処理後のサポート→レストと相手のドローが重なる）。
-      // トランザクションで「自分がこの操作を始めた時点のrevから、サーバー側が誰かに書き換えられていないか」を確認し、
-      // 書き換えられていたら自分の書き込みは中止して衝突を検知＝トーストでやり直しを促す（無言消失をやめる）。
-      const expectRev=lastSyncedRev;
-      docRef.transaction(current=>{
-        if(current==null)return JSON.stringify(snap);
-        let cur;try{cur=JSON.parse(current);}catch(e){return JSON.stringify(snap);}
-        if((cur.rev||0)>expectRev)return;  // 中断：自分が知らない間にサーバーが進んでいた
-        return JSON.stringify(snap);
-      },(err,committed,resultSnap)=>{
-        if(err){flashSync("同期エラー",true);return;}
-        if(committed){lastSyncedRev=snap.rev;return;}
-        // 衝突：自分の書き込みは反映されなかった。相手の最新状態を取り込み、やり直しを促す
-        try{
-          const raw=resultSnap&&resultSnap.val();
-          const d=typeof raw==="string"?JSON.parse(raw):raw;
-          if(d&&d.zones){toast("⚠️ 相手の操作と同時だったため反映されませんでした。もう一度操作してください");applyRemote(d);}
-        }catch(e){}
-      });
-    },170);}
+  if(docRef){dirty=true;schedulePush();}
   render();
 }
 function undo(){
-  if(!undoStack.length){toast("これ以上戻せる操作がありません");return;}
-  const prev=undoStack.pop();
-  G=JSON.parse(JSON.stringify(prev));
-  migrate();sel=null;closePop();
-  pushLog("↩️ 一手戻しました",true);
-  save(true);
+  // 戻すのは、自分がこの端末で押した操作だけ。その操作が変えた場所だけを元に戻し、相手の操作は残す。
+  // そのあと相手が同じ場所を変えていたら、戻さない（戻すと相手の手が消える）。
+  const cur=normState(snapshotG());
+  while(undoStack.length){
+    const u=undoStack.pop(),r=mergeState(normState(u.after),normState(u.before),cur);
+    if(r.conflict!=null){toast("そのあと相手が同じ場所を操作したので、戻せません");return;}
+    r.state.log=cur.log;
+    if(sameBoard(r.state,cur))continue;   // 反映されなかった操作は飛ばす
+    G=r.state;migrate();sel=null;closePop();
+    pushLog("↩️ 一手戻しました",true);
+    save(true);return;
+  }
+  toast("これ以上戻せる操作がありません");
 }
 function pushLog(msg,sys){G.log.push({id:uid(),t:now(),who:sys?"":myName,sys:!!sys,msg});if(G.log.length>60)G.log=G.log.slice(-60);}
 function pushChat(msg){G.log.push({id:uid(),t:now(),who:myName,sys:false,kind:"chat",msg});if(G.log.length>60)G.log=G.log.slice(-60);}
@@ -4941,25 +4927,114 @@ async function initSync(){
   loadCardImages();
   try{
     const cur=await docRef.get();
-    if(cur.exists())applyRemote(cur.val());
-    else{const seed=snapshotG();await docRef.set(JSON.stringify(seed));lastSyncedRev=seed.rev||0;}
+    if(cur.exists())takeServer(normState(JSON.parse(cur.val())),false);
+    else{const seed=snapshotG();await docRef.set(JSON.stringify(seed));syncBase=seed;}
   }catch(e){flashSync("同期エラー・ローカル継続",true);}
   docRef.on("value",s=>{
     if(!s.exists())return;
     let d;try{d=JSON.parse(s.val());}catch(e){return;}
     if(!d||!d.zones)return;
-    if(d.updatedBy===clientId&&d.rev===G.rev)return;
-    if((d.rev||0)<(G.rev||0))return;
-    applyRemote(d);
+    receiveState(d);
   },()=>flashSync("同期切断・ローカル継続",true));
 }
 function applyRemote(d){
   if(typeof d==="string"){try{d=JSON.parse(d);}catch(e){return;}}
-  if(lastSnapshot){undoStack.push(lastSnapshot);if(undoStack.length>25)undoStack.shift();}
+  // 相手の操作が届いても、選んでいるカードが同じ場所にあれば選択を保つ
+  const picked=()=>{if(!sel||!G||!G.zones||!G.zones[sel.p])return null;const a=arrOf(sel.p,sel.zk,sel.slot),c=a&&a[sel.i];return c?c.iid:null;};
+  const keep=picked();
   try{G=JSON.parse(JSON.stringify(d));}catch(e){G=d;}
-  lastSyncedRev=G.rev||0;
-  migrate();sel=null;render();prefetchInPlay();
+  migrate();if(!keep||picked()!==keep)sel=null;closePop();render();prefetchInPlay();
   lastSnapshot=JSON.parse(JSON.stringify(snapshotG()));
+}
+
+/* ---------- 同時操作の合流 ---------- */
+// 前回の同期(base)・自分(mine)・相手(theirs)を場所ごとに比べる。片方だけが変えた場所はその変更を採る。
+// 両方が別の内容に変えた場所があれば、合流せずに conflict を返す（自分の操作を丸ごと取り消してやり直してもらう）。
+// 盤面は1人分をまるごと1つの場所にする（エリアごとに分けると、同じカードが2枚に増えることがあるため）。
+const MERGE_SPLIT={"":1,zones:1,dice:1,board:1,"board.score":1,"board.line":1,"board.tp":1,"board.order":1,"board.outBase":1,decklists:1,decksize:1,seats:1,names:1,libExtra:1};
+function canon(v){
+  if(v===undefined)return "u";
+  if(v===null||typeof v!=="object")return JSON.stringify(v);
+  if(Array.isArray(v))return "["+v.map(canon).join(",")+"]";
+  return "{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",")+"}";
+}
+function mergeState(base,mine,theirs){
+  let conflict=null;
+  const walk=(b,m,t,path)=>{
+    const cm=canon(m),ct=canon(t),cb=canon(b);
+    if(cm===cb||cm===ct)return t;
+    if(ct===cb)return m;
+    if(MERGE_SPLIT[path]&&m&&t){
+      const o={};
+      new Set([...Object.keys(t),...Object.keys(m)]).forEach(k=>{
+        const v=walk(b?b[k]:undefined,m[k],t[k],path?path+"."+k:k);if(v!==undefined)o[k]=v;});
+      return o;
+    }
+    conflict=conflict||path;return t;
+  };
+  // ログ（足すだけ）・rev・アウト数（カードの枚数から決まる）は比べない。回と表裏は1組で扱う
+  const strip=g=>{const c=JSON.parse(JSON.stringify(g));delete c.log;delete c.rev;delete c.updatedBy;
+    if(c.board){c.board.half=c.board.inning+":"+c.board.half;delete c.board.inning;delete c.board.outs;}return c;};
+  const state=walk(strip(base),strip(mine),strip(theirs),"");
+  if(conflict!=null)return {conflict};
+  const [inn,half]=String(state.board.half).split(":");state.board.inning=+inn;state.board.half=half;
+  const had=new Set((base.log||[]).concat(theirs.log||[]).map(e=>e.id));
+  // 2人が同じ操作をしたときは、盤面と同じくログも1回分にする（同じ文を1対1で消す。チャットは両方残す）
+  const known=new Set((base.log||[]).map(e=>e.id)),dup={};
+  (theirs.log||[]).forEach(e=>{if(!known.has(e.id)&&e.kind!=="chat")dup[e.msg]=(dup[e.msg]||0)+1;});
+  const added=(mine.log||[]).filter(e=>{if(had.has(e.id))return false;if(e.kind!=="chat"&&dup[e.msg]){dup[e.msg]--;return false;}return true;});
+  state.log=(theirs.log||[]).concat(added).slice(-60);
+  state.rev=theirs.rev||0;state.updatedBy=theirs.updatedBy;
+  syncOuts(state);
+  return {state};
+}
+// 受け取った盤面を、この版の形にそろえる（比べる前に必ず通す）
+function normState(d){const keep=G;try{G=JSON.parse(JSON.stringify(d));migrate();return snapshotG();}finally{G=keep;}}
+function sameBoard(a,b){return canon({...a,rev:0,updatedBy:0})===canon({...b,rev:0,updatedBy:0});}
+function schedulePush(){clearTimeout(saveTimer);saveTimer=setTimeout(pushState,170);}
+// 相手の操作と同じ場所を触ったとき・初回の取り込み：サーバーの盤面に合わせる
+function takeServer(srv,warn){
+  clearTimeout(saveTimer);dirty=false;syncBase=srv;
+  if(warn)toast("⚠️ 相手の操作と同じ場所だったため反映されませんでした。もう一度操作してください");
+  applyRemote(srv);
+}
+// 相手の更新が届いた。送信中なら送信が終わるまで取っておく
+function receiveState(d){
+  if(inFlight){held=d;return;}
+  const srv=normState(d);
+  if(syncBase&&canon(srv)===canon(syncBase))return;
+  if(!dirty){takeServer(srv,false);return;}
+  const r=syncBase?mergeState(syncBase,snapshotG(),srv):{conflict:""};
+  if(r.conflict!=null){takeServer(srv,true);return;}
+  syncBase=srv;applyRemote(r.state);schedulePush();
+}
+// 自分の操作を送る。サーバー側が先に進んでいたら、その場で合流させる
+function pushState(){
+  if(inFlight||!dirty||!docRef)return;
+  const base=syncBase,mine=snapshotG();dirty=false;inFlight=true;
+  docRef.transaction(current=>{
+    if(current==null)return JSON.stringify(mine);
+    let cur;try{cur=normState(JSON.parse(current));}catch(e){return JSON.stringify(mine);}
+    const r=base?mergeState(base,mine,cur):{conflict:""};
+    if(r.conflict!=null)return;   // 中断
+    r.state.rev=(cur.rev||0)+1;r.state.updatedBy=clientId;
+    return JSON.stringify(r.state);
+  },(err,committed,resultSnap)=>{
+    inFlight=false;
+    const later=held;held=null;
+    if(err){dirty=true;flashSync("同期エラー",true);return;}
+    let srv=null;try{srv=normState(JSON.parse(resultSnap.val()));}catch(e){}
+    if(!srv){dirty=true;schedulePush();return;}
+    // 合流で相手の分が入ったか。自分が送った盤面も同じ形にそろえてから比べる
+    // （そろえずに比べると、毎回「違う」になって「一手戻る」の履歴が二重に積まれる）
+    if(!committed)takeServer(srv,true);
+    else if(sameBoard(srv,normState(mine))){syncBase=srv;if(dirty)schedulePush();}
+    else if(dirty){   // 相手の分が入り、送信中に自分もさらに操作した：まとめて合流させる
+      const r=mergeState(mine,snapshotG(),srv);
+      if(r.conflict!=null)takeServer(srv,true);else{syncBase=srv;applyRemote(r.state);schedulePush();}
+    }else{syncBase=srv;applyRemote(srv);}
+    if(later&&(later.rev||0)>(syncBase.rev||0))receiveState(later);
+  },false);
 }
 function migrate(){
   if(!G.zones)return;
