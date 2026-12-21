@@ -303,7 +303,7 @@ function supportStat_(eff, tagRe) {
     if (/【手札①】/.test(head) && /【覚醒】/.test(head)) { var hm = body.match(/^(?:打者の|投手の)?(AP|DP)\+(\d+)する。?$/); if (hm) r[hm[1].toLowerCase() + 'Alt'].push({ n: +hm[2], cond: '手札①を払ったなら' }); return; }
     if (/【ZONE[②③④]】/.test(head)) {
       var zm = body.match(/^(?:打者の|投手の)?(AP|DP)\+(\d+)(?:する|し)/);
-      if (zm) { r[zm[1].toLowerCase() + 'Alt'].push({ n: +zm[2], cond: 'ZONE状態の選手がいるなら' }); return; }
+      if (zm) { r[zm[1].toLowerCase() + 'Alt'].push({ n: +zm[2], cond: 'コスト' + ({ '②': 2, '③': 3, '④': 4 })[head.match(/【ZONE([②③④])】/)[1]] + '以上のZONE状態の選手がいるなら' }); return; }
     }
     body.split(/(?<=。)/).forEach(function (sent) {
       var m = sent.match(/(?:打者の|投手の)?(AP|DP)\+(\d+)/);
@@ -558,6 +558,7 @@ function sitKindOne_(text) {
   var ot = t.match(/相手の投手が《(右|左)投》/); if (ot) return 'oppThrow:' + ot[1]; /* 札面の投打（db の th・bh） */
   var ob = t.match(/打者が《(右|左|両)打》/); if (ob) return 'oppBat:' + ob[1];
   if (/代打で出場/.test(t)) return 'pinch';
+  var zcm = t.match(/コスト([234])以上のZONE状態の選手がい/); if (zcm) return 'zoneGe:' + zcm[1];
   if (/ZONE状態の選手がい/.test(t)) return 'zoneAny';
   if (/ZONE状態/.test(t)) return 'zoneSelf';
   if (/相手が[“"”]?覚醒[“"”]?して(?:いて|おり|いるなら)/.test(t)) return 'oppAwk';
@@ -610,7 +611,7 @@ function sitKindOne_(text) {
   if ((m1 = t.match(/レストエリアの戦術カードが(\d)種類以上/))) return 'restTacKinds:' + m1[1];
   if (/サポートエリアかイニングエリアに《投手》(?:または|か)《捕手》/.test(t)) return 'supOrInnPC';
   if (/自分のサポートエリアに《投手》があるなら/.test(t)) return 'supPitcher';
-  if (/^【?ZONE[②③④]】?$/.test(t.trim()) || /【ZONE[②③④]】/.test(t) && !/なら|時/.test(t.replace(/【[^】]+】/g, ''))) return 'zoneAny';
+  if (/^【?ZONE[②③④]】?$/.test(t.trim()) || /【ZONE[②③④]】/.test(t) && !/なら|時/.test(t.replace(/【[^】]+】/g, ''))) return 'zoneGe:' + ({ '②': 2, '③': 3, '④': 4 })[t.match(/ZONE([②③④])/)[1]];
   if (/走者がいない|走者がおらず/.test(t)) return 'norunner';
   if (/走者がいる|走者がいれば|走者がいて|走者がおり/.test(t)) return 'runner';
   var oc = t.match(/相手の投手のコストが?(\d)以上/) || t.match(/^投手のコストが(\d)以上/); if (oc) return 'oppCost' + oc[1];
@@ -640,6 +641,7 @@ function sitOk_(text, cond) {
 function sitOkK_(k, cond) {
   if (/^oppThrow:/.test(k)) return cond.oppThrow === k.slice(9);
   if (/^oppBat:/.test(k)) return cond.oppBat === k.slice(7);
+  if (/^zoneGe:/.test(k)) return cond.zoneCost != null ? cond.zoneCost >= +k.slice(7) : !!cond.zoneAny;
   return k === 'always' ? true : k === 'runner' ? !!(cond.runner || cond.risp) : k === 'behind' ? !!cond.behind : k === 'lead' ? !!cond.lead : k === 'inning' ? !!cond.inning : k === 'prevOn' ? !!cond.prevOn : k === 'norunner' ? !!cond.norunner : k === 'kidou' ? !!cond.kidou : k === 'inningPC' ? !!cond.inningPC : k === 'pinch' ? !!cond.pinch : k === 'zoneSelf' ? !!cond.zoneSelf : k === 'zoneAny' ? !!cond.zoneAny : /^oppCost[0-9]/.test(k) ? (cond.oppPitCost || 0) >= +k.slice(7) : k === 'tie' ? !!cond.tie : sitOkMore_(k, cond);
 }
 /** 打者本人の【攻撃】の能力のダイス＋（覚醒・コンボ・走者・得点圏・ビハインド・リードで決まるもの。起動・代打・タイムなどは入れない） */
@@ -1915,10 +1917,10 @@ function simFx_(c) {
         else if (subj === 'restTac') kind = 'restTacN:' + nn;
         else kind = 'runnersGe:' + nn;
         var tx = mm[4], tr = { kind: kind, ap: 0, dp: 0, dice: [], d2h: false };
-        var st0 = tx.match(/^(AP|DP)\+(\d)する/); if (st0) tr[st0[1].toLowerCase()] = +st0[2];
+        var st0 = tx.match(/^(AP|DP)\+(\d+)(?:する|し)/); if (st0) tr[st0[1].toLowerCase()] = +st0[2];
         var re0 = /(?:相手が)?(ミート|強振)?で?打撃判定を行うなら、?(代わりに、)?(?:さらに)?【ダイス】([+-])(\d)する/g, dm;
         while ((dm = re0.exec(tx))) tr.dice.push({ attr: dm[1] || null, n: (dm[3] === '-' ? -1 : 1) * +dm[4], replace: !!dm[2] });
-        if (/打撃判定で二塁打なら、代わりに本塁打にする/.test(tx)) tr.d2h = true;
+        var d2hm = tx.match(/(ミート|強振)?の?打撃判定で二塁打なら、代わりに本塁打にする/); if (d2hm) { tr.d2h = true; tr.d2hAttr = d2hm[1] || null; }
         var endM = tx.match(/勝負が終了した時、(.*)$/);
         if (endM) { var ea = parseAct_('【守備】【メイン】', '勝負が終了した時、' + endM[1], []); if (ea) { ea.cond.kind = kind; add('acts', ea); } else allOk = false; }
         if (!st0 && !tr.dice.length && !tr.d2h && !endM) allOk = false;
@@ -2037,7 +2039,7 @@ function simRun_(SA, SB, opt) {
   var okSit = function (kind, s) {
     return kind === 'always' || (kind === 'inning' && s.inning) || (kind === 'inningPC' && s.inningPC) || (kind === 'prevOn' && s.prevOn) || (kind === 'norunner' && s.norunner) ||
       (kind === 'runner' && (s.runner || s.risp)) || (kind === 'risp' && s.risp) || (kind === 'behind' && s.behind) || (kind === 'lead' && s.lead) ||
-      (kind === 'pinch' && s.pinch) || (kind === 'zoneSelf' && s.zoneSelf) || (kind === 'zoneAny' && s.zoneAny) || (kind === 'kidou' && s.kidou);
+      (kind === 'pinch' && s.pinch) || (kind === 'zoneSelf' && s.zoneSelf) || (kind === 'zoneAny' && s.zoneAny) || (/^zoneGe:/.test(kind) && (s.zoneCost != null ? s.zoneCost >= +kind.slice(7) : s.zoneAny)) || (kind === 'kidou' && s.kidou);
   };
   // チームの状態
   var mk = function (S, key) {
@@ -2619,7 +2621,7 @@ function simRun_(SA, SB, opt) {
     var zoneSelf = atk.zoneActive === b.no, zoneAny = !!atk.zoneActive;
     var r1only = !!(base[0] && !base[1] && !base[2]);
     innSwapPC(atk); innSwapPC(def);
-    var sit = { __sim: true, runner1only: r1only, runner: runner, risp: risp, norunner: !runner, prevOn: !!half.prevOn, behind: diff < 0, lead: diff > 0, tie: diff === 0, kidou: false, pinch: pinchNow, zoneSelf: zoneSelf, zoneAny: zoneAny,
+    var sit = { __sim: true, zoneCost: atk.zoneActive ? rowCost(atk, { no: atk.zoneActive }) : -1, runner1only: r1only, runner: runner, risp: risp, norunner: !runner, prevOn: !!half.prevOn, behind: diff < 0, lead: diff > 0, tie: diff === 0, kidou: false, pinch: pinchNow, zoneSelf: zoneSelf, zoneAny: zoneAny,
       inningPC: atk.inning.some(function (x) { return x.kind === '選手' && (x.pos === 1 || x.pos === 2); }) };
     if (def.human) {
       placePit(def, atk, half);
@@ -2638,7 +2640,7 @@ function simRun_(SA, SB, opt) {
     placePit(def, atk, half);
     var pit = def.pitcher, pfx = def.S.fx(def.S.rowOf[pit.no] || pit);
     var inPC = def.inning.some(function (x) { return x.kind === '選手' && (x.pos === 1 || x.pos === 2); });
-    var sitD = { __sim: true, runner1only: r1only, runner: runner, risp: risp, norunner: !runner, behind: diff > 0, lead: diff < 0, inning: def.inning.length > 0, inningPC: inPC, zoneAny: !!def.zoneActive };
+    var sitD = { __sim: true, zoneCost: def.zoneActive ? rowCost(def, { no: def.zoneActive }) : -1, runner1only: r1only, runner: runner, risp: risp, norunner: !runner, behind: diff > 0, lead: diff < 0, inning: def.inning.length > 0, inningPC: inPC, zoneAny: !!def.zoneActive };
     sit.oppThrow = (def.S.rowOf[pit.no] || {}).th || null; sitD.oppBat = (atk.S.rowOf[b.no] || {}).bh || null; /* 相手の投手の投げる手・打者の打つ手 */
     sit.oppPitCost = rowCost(def, pit); sit.oppTp = def.tp; sitD.oppTp = atk.tp; sitD.oppBatCost = rowCost(atk, b); sit.oppPitDP = (def.S.rowOf[pit.no] || {}).dp || 0; var plg = (String(pit.no).match(/-([A-Z]+)\d/) || [])[1]; sit.oppPitLeague = /^(T|DB|G|D|C|S)$/.test(plg) ? 'C' : plg ? 'P' : null;
     sit.ownStarter = (atk.S.rowOf[atk.pitcher.no] || {}).role === '先発'; sit.ownPitAP = (atk.S.rowOf[atk.pitcher.no] || {}).ap || 0; sitD.ownStarter = (def.S.rowOf[pit.no] || {}).role === '先発'; sitD.oppUsedP = atk.relieved ? 1 : 0;
@@ -3290,7 +3292,7 @@ function simRun_(SA, SB, opt) {
     for (var dl = 0; dl < dLive.length; dl++) {
       var x = dLive[dl], f = def.S.fx(x);
       if (f.supParityDraw && (!f.supParityDraw.hon || honActive(def, x.no, x)) && dLive.some(function (y) { return nm(y) !== nm(x); }) && dSum % 2 === 0) { draw(def, f.supParityDraw.n); ev(def, nm(x) + 'の本領発揮（偶数で引く）'); }
-      if (f.zoneDraw && zoneSelf && !tacOff(x)) { draw(def, f.zoneDraw); ev(def, '強心臓（ZONE の打者で引く）'); }
+      if (f.zoneDraw && sit.zoneSelf && !tacOff(x)) { draw(def, f.zoneDraw); ev(def, '強心臓（ZONE の打者で引く）'); }
       if (f.honDiscard && honActive(def, x.no)) {
         var apNow = calc(b, aLive, attr, sit) + (bfx.pinchBehindAP && pinchNow && diff < 0 ? -diff : 0) + extraAP, dpNow = calc(pit, dLive, attr, sitD) + extraDP;
         if (def.human) {
@@ -3502,7 +3504,7 @@ function simRun_(SA, SB, opt) {
       else if (s2dA && res === '単打' && (s2dA === '両方' || s2dA === attr)) { res = '二塁打'; ev(atk, nm(b) + '：単打→二塁打'); d2hA = null; }
       (bfx.mods || []).forEach(function (md) { if (md.type === 'd2t' && res === '二塁打' && (!md.attr || md.attr === attr)) { res = '三塁打'; ev(atk, nm(b) + '：二塁打→三塁打'); } });
       if (d2hA && res === '二塁打' && (d2hA === '両方' || d2hA === attr)) { res = '本塁打'; ev(atk, nm(b) + '：二塁打→本塁打'); }
-      if (res === '二塁打' && tierOf(atk, b, sit).some(function (tr) { return tr.d2h; })) { res = '本塁打'; ev(atk, nm(b) + '：二塁打→本塁打（走者3人）'); }
+      if (res === '二塁打' && tierOf(atk, b, sit).some(function (tr) { return tr.d2h && (!tr.d2hAttr || tr.d2hAttr === attr); })) { res = '本塁打'; ev(atk, nm(b) + '：二塁打→本塁打'); }
     }
     // 伏せた札の行き先（石井の覚醒で AP 戦術を回収、藤原の【グラウンド】で選手を回収）
     var keepHand = onBaseKeep.slice(), keepD = [];

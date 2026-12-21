@@ -297,7 +297,7 @@ function supportStat_(eff, tagRe) {
     if (/【手札①】/.test(head) && /【覚醒】/.test(head)) { var hm = body.match(/^(?:打者の|投手の)?(AP|DP)\+(\d+)する。?$/); if (hm) r[hm[1].toLowerCase() + 'Alt'].push({ n: +hm[2], cond: '手札①を払ったなら' }); return; }
     if (/【ZONE[②③④]】/.test(head)) {
       var zm = body.match(/^(?:打者の|投手の)?(AP|DP)\+(\d+)(?:する|し)/);
-      if (zm) { r[zm[1].toLowerCase() + 'Alt'].push({ n: +zm[2], cond: 'ZONE状態の選手がいるなら' }); return; }
+      if (zm) { r[zm[1].toLowerCase() + 'Alt'].push({ n: +zm[2], cond: 'コスト' + ({ '②': 2, '③': 3, '④': 4 })[head.match(/【ZONE([②③④])】/)[1]] + '以上のZONE状態の選手がいるなら' }); return; }
     }
     body.split(/(?<=。)/).forEach(function (sent) {
       var m = sent.match(/(?:打者の|投手の)?(AP|DP)\+(\d+)/);
@@ -552,6 +552,7 @@ function sitKindOne_(text) {
   var ot = t.match(/相手の投手が《(右|左)投》/); if (ot) return 'oppThrow:' + ot[1]; /* 札面の投打（db の th・bh） */
   var ob = t.match(/打者が《(右|左|両)打》/); if (ob) return 'oppBat:' + ob[1];
   if (/代打で出場/.test(t)) return 'pinch';
+  var zcm = t.match(/コスト([234])以上のZONE状態の選手がい/); if (zcm) return 'zoneGe:' + zcm[1];
   if (/ZONE状態の選手がい/.test(t)) return 'zoneAny';
   if (/ZONE状態/.test(t)) return 'zoneSelf';
   if (/相手が[“"”]?覚醒[“"”]?して(?:いて|おり|いるなら)/.test(t)) return 'oppAwk';
@@ -604,7 +605,7 @@ function sitKindOne_(text) {
   if ((m1 = t.match(/レストエリアの戦術カードが(\d)種類以上/))) return 'restTacKinds:' + m1[1];
   if (/サポートエリアかイニングエリアに《投手》(?:または|か)《捕手》/.test(t)) return 'supOrInnPC';
   if (/自分のサポートエリアに《投手》があるなら/.test(t)) return 'supPitcher';
-  if (/^【?ZONE[②③④]】?$/.test(t.trim()) || /【ZONE[②③④]】/.test(t) && !/なら|時/.test(t.replace(/【[^】]+】/g, ''))) return 'zoneAny';
+  if (/^【?ZONE[②③④]】?$/.test(t.trim()) || /【ZONE[②③④]】/.test(t) && !/なら|時/.test(t.replace(/【[^】]+】/g, ''))) return 'zoneGe:' + ({ '②': 2, '③': 3, '④': 4 })[t.match(/ZONE([②③④])/)[1]];
   if (/走者がいない|走者がおらず/.test(t)) return 'norunner';
   if (/走者がいる|走者がいれば|走者がいて|走者がおり/.test(t)) return 'runner';
   var oc = t.match(/相手の投手のコストが?(\d)以上/) || t.match(/^投手のコストが(\d)以上/); if (oc) return 'oppCost' + oc[1];
@@ -634,6 +635,7 @@ function sitOk_(text, cond) {
 function sitOkK_(k, cond) {
   if (/^oppThrow:/.test(k)) return cond.oppThrow === k.slice(9);
   if (/^oppBat:/.test(k)) return cond.oppBat === k.slice(7);
+  if (/^zoneGe:/.test(k)) return cond.zoneCost != null ? cond.zoneCost >= +k.slice(7) : !!cond.zoneAny;
   return k === 'always' ? true : k === 'runner' ? !!(cond.runner || cond.risp) : k === 'behind' ? !!cond.behind : k === 'lead' ? !!cond.lead : k === 'inning' ? !!cond.inning : k === 'prevOn' ? !!cond.prevOn : k === 'norunner' ? !!cond.norunner : k === 'kidou' ? !!cond.kidou : k === 'inningPC' ? !!cond.inningPC : k === 'pinch' ? !!cond.pinch : k === 'zoneSelf' ? !!cond.zoneSelf : k === 'zoneAny' ? !!cond.zoneAny : /^oppCost[0-9]/.test(k) ? (cond.oppPitCost || 0) >= +k.slice(7) : k === 'tie' ? !!cond.tie : sitOkMore_(k, cond);
 }
 /** 打者本人の【攻撃】の能力のダイス＋（覚醒・コンボ・走者・得点圏・ビハインド・リードで決まるもの。起動・代打・タイムなどは入れない） */
