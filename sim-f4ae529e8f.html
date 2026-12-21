@@ -2338,6 +2338,7 @@ function simRun_(SA, SB, opt) {
         case 's2dAct': cx.s2d = cx.lastModAttr || '両方'; break;
         case 'limit1': cx.limit1 = true; break;
         case 'loot': case 'discard': case 'cycle': {
+          if (o.op === 'loot' && o.opt && ask) { an = yield { type: 'choice', side: T, title: cx.label + '：カードを' + o.n + '枚引いて手札を' + o.d + '枚捨てる（使わなくてもよい）', opts: ['使わない', '引く'] }; if (!(an && an.i === 1)) break; }
           if (o.op === 'loot') drawP(T, o.n);
           var nd = o.op === 'cycle' ? 1 : (o.op === 'loot' ? o.d : o.n), picked = null;
           if (ask && T.hand.length) {
@@ -3337,11 +3338,19 @@ function simRun_(SA, SB, opt) {
     };
     var cxA = function () { return { awakened: aLive.some(function (x) { return x.no === b.no; }), played: aOrig, live: aLive, oppLive: dLive, add: addA, sx: sit, role: 'atk', opp: def, attr: attr, behind: diff < 0, gain: gainA, oppAwk: dLive.some(function (x) { return x.no === pit.no; }), base: base, half: half }; };
     var cxD = function () { return { awakened: dLive.some(function (x) { return x.no === pit.no; }), played: dOrig, live: dLive, oppLive: aLive, add: addD, sx: sitD, role: 'def', opp: atk, attr: attr, behind: diff > 0, gain: gainD, oppAwk: aLive.some(function (x) { return x.no === b.no; }), prevOnOpp: !!half.prevOn, base: base, half: half }; };
+    /* 覚醒した札の能力と TEAM-T03（覚醒で1枚引いて捨てる）。同時なので順番は自由。山札が3枚以下で結果が変わりうるときだけ人に聞く */
+    var awakenG = function* (T, x, cxF) {
+      var team = T.S.teamFx && T.S.teamFx.awakenLoot, teamFirst = false;
+      if (team && T.human && T.deck.length <= 3 && actsOf(T, x, 'awaken', true).length) { var ansT = yield { type: 'choice', side: T, title: '覚醒：先に処理する効果（山札 ' + T.deck.length + ' 枚）', opts: [nm(x) + 'の覚醒が先', 'チームカードが先'] }; teamFirst = !!(ansT && ansT.i === 1); }
+      if (!teamFirst) yield* fireG(T, x, 'awaken', cxF(), true);
+      if (team) { var tl = cxF(); tl.label = 'チームカード（覚醒で引いて捨てる）'; yield* runOpsG(T, [{ op: 'loot', n: 1, d: 1, opt: true }], tl); ev(T, 'チームカード（覚醒で引いて捨てる）'); }
+      if (teamFirst) yield* fireG(T, x, 'awaken', cxF(), true);
+    };
     var awkNA = aLive.filter(function (x) { return x.no === b.no; }).length, awkND = dLive.filter(function (x) { return x.no === pit.no; }).length;
     for (var aw1 = 1; aw1 < awkNA; aw1++) yield* fireG(atk, b, 'awaken', cxA(), true); // 公式Q&A Q32：2枚なら2回
     for (var aw2 = 1; aw2 < awkND; aw2++) yield* fireG(def, pit, 'awaken', cxD(), true);
-    if (aLive.some(function (x) { return x.no === b.no; })) { yield* fireG(atk, b, 'awaken', cxA(), true); if (atk.S.teamFx && atk.S.teamFx.awakenLoot) { var tl = cxA(); tl.label = 'チームカード（覚醒で引いて捨てる）'; yield* runOpsG(atk, [{ op: 'loot', n: 1, d: 1 }], tl); ev(atk, 'チームカード（覚醒で引いて捨てる）'); } }
-    if (dLive.some(function (x) { return x.no === pit.no; })) { yield* fireG(def, pit, 'awaken', cxD(), true); if (def.S.teamFx && def.S.teamFx.awakenLoot) { var tl2 = cxD(); tl2.label = 'チームカード（覚醒で引いて捨てる）'; yield* runOpsG(def, [{ op: 'loot', n: 1, d: 1 }], tl2); ev(def, 'チームカード（覚醒で引いて捨てる）'); } }
+    if (aLive.some(function (x) { return x.no === b.no; })) { yield* awakenG(atk, b, cxA); }
+    if (dLive.some(function (x) { return x.no === pit.no; })) { yield* awakenG(def, pit, cxD); }
     // 「自分がカードをプレイした時」：手札から1枚以上出したときだけ
     if (aOrig.length) yield* fireG(atk, b, 'play', cxA(), true);
     if (dOrig.length) yield* fireG(def, pit, 'play', cxD(), true);
