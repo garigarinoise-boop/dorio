@@ -225,7 +225,7 @@ const F1 = (() => {
   const dPace = (d, tr, q) => { if (!d.sub) return d.pace; const hs = tr.hs == null ? 0.5 : tr.hs, cor = hs * A(d, "hic") + (1 - hs) * (0.4 * A(d, "lowc") + 0.3 * A(d, "brk") + 0.3 * A(d, "trac")); return 0.5 * A(d, q ? "qual" : "long") + 0.5 * cor; };
   // 大舞台（隠し）：地元GPと最後の3戦で速さが上下する。適応力：初めて走るコースで遅い（F2から上がってきた人だけ記録がある）。フィードバック：セッティングが少し合う
   const bigMo = tr => !!S.calendar && S.round >= S.calendar.length - 3;
-  const xD = (d, tr) => EQV || !d.sub ? 0 : ((d.nat === tr.c || bigMo(tr)) ? -(A(d, "big") - 60) * 0.004 : 0) + (d.tk && !d.tk[tr.id] ? Math.max(0, 90 - d.adapt) * 0.01 : 0) - (d.dev - 75) * 0.003 - (tr.street ? (A(d, "acc") - 75) * 0.008 : 0);
+  const xD = (d, tr) => EQV || !d.sub ? 0 : ((d.nat === tr.c || bigMo(tr)) ? -(A(d, "big") - 60) * 0.004 : 0) + (d.tk && !d.tk[tr.id] ? Math.max(0, 90 - d.adapt) * 0.01 : 0) - (d.dev - 75) * 0.003 - (A(d, "acc") - 75) * (tr.street ? 0.014 : 0.002);
   const atkS = d => EQV ? A(d, "atk") : 0.75 * A(d, "atk") + 0.25 * A(d, "brk"), defS = d => EQV ? A(d, "def") : 0.75 * A(d, "def") + 0.25 * A(d, "brk");
   const aggF = d => 1 + (A(d, "aggr") - 60) / 150;
   const errS = (d, c, R, tr) => { const w = clamp(c.lap / R.laps, 0, 1), a = A(d, "acc"), k = A(d, "conc"); return tr.street ? 0.6 * a + 0.4 * k : (1 - w) * 0.5 * (a + k) + w * k; };
@@ -312,7 +312,7 @@ const F1 = (() => {
     [[74, 19, {}], [72, 20, {}], [76, 31, {}], [70, 22, { pay: 1 }], [68, 24, { pay: 1 }], [73, 21, { hot: 1 }], [78, 35, {}], [71, 19, {}], [69, 26, { pay: 1 }], [75, 28, {}]].forEach(([l, a, o]) => { const d = newDriver(l, a, o); S.drivers[d.id] = d; S.free.push(d.id); });
     for (let k = 0; k < 4; k++) { S.staffPool.push(newStaff("strat", ri(60, 90))); S.staffPool.push(newStaff("crew", ri(60, 92))); }
     S.staffPool.forEach(st => st.salary = Math.round(st.skill / (st.kind === "strat" ? 12 : 14)));
-    S.f2 = { drivers: [], results: [], champs: [] }; S.academy = {};
+    S.f2 = { drivers: [], results: [], champs: [] }; S.academy = {}; S.recV = 1; S.recs = {}; S.hall = [];
     for (let k = 0; k < 22; k++) S.f2.drivers.push(newF2Driver(ri(17, 21)).id);
     // ほかのチームのジュニア（強いチームほど持っている）
     S.teams.forEach((tm, i) => { S.academy[tm.id] = []; const n = i < 4 ? 2 : i < 8 ? 1 : 0; for (let k = 0; k < n; k++) { const pool = S.f2.drivers.filter(id => !Object.values(S.academy).some(a => a.includes(id))); const best = pool.map(drv).sort((a, b) => b.pot - a.pot)[k * 2 + ri(0, 2)]; if (best) S.academy[tm.id].push(best.id); } });
@@ -430,6 +430,7 @@ const F1 = (() => {
   function startSeason() { if (S.testDone !== S.season && S.my != null && me().drivers.length >= 2) runTest(null); /* テストを走らずに開幕したら、おすすめの振り分けで走る */ const tm = me(); if (tm.drivers.length < 2 || tm.drivers.some(id => drv(id).expiring)) return { ok: false, msg: "ドライバーが決まっていません" }; if (pu(tm.pu).gone) return { ok: false, msg: "PU を選んでくれ（" + pu(tm.pu).name + " は撤退した）" }; if (S.worksOffer || S.buyOffer) return { ok: false, msg: "打診に答えてくれ" }; backup("第" + S.season + "シーズン 開幕直前（オフの準備のあと）"); S.off = null; S.phase = "season"; S.ncBonus = 0; setATR(true); news("{i:swirl} ATR（風洞・CFD の枠）：今季前半は " + atrPct(tm) + "%（昨季のコンストラクターズ順位で決まる。1位70%〜最下位115%。空力の開発の伸びにそのまま、シャシーには半分かかる）"); rollAbs(true); msLaunch(); save(); return { ok: true }; }
   function migrate() {
     if (!S.nations) initWorld();
+    if (!S.recV) recMig();
     if (!S.statV) { S.statV = 1; if (!EQV) { Object.values(S.drivers).forEach(d => { if (d.sub) return; const h = strH(d.name) + d.id * 131; initStats(d, s => hg(h, s)); }); if (S.my != null && S.teams) news("{i:mail} ドライバーの能力が22項目＋隠れた能力2つに細かくなった（今までの能力が元。チーム → ドライバーの「能力の内訳」で見られる）"); } }
     // 1回だけ：結果が調子に効く仕組み（2026-11-08）より前に、不調・スランプ中に優勝していた分を反映（直近3戦に優勝があれば）
     if (!S.formWinFix) { S.formWinFix = 1; Object.values(S.drivers).forEach(d => { const f = d.fm; if (!f || f.left <= 0 || f.k === "hot" || !(d.hist || []).includes(1)) return; if (f.k === "cold") f.left = 1; else { f.left = Math.max(1, f.left - 5); f.amt = r2(f.amt * 0.6); } if (S.my != null && me().drivers.includes(d.id)) news("{i:go} " + d.name + "：直近の優勝で吹っ切れた。" + (f.k === "cold" ? "不調から抜け出す" : "スランプが和らいだ（あと" + f.left + "戦・+" + f.amt.toFixed(2) + "秒）")); }); }
@@ -818,7 +819,7 @@ const F1 = (() => {
     return { pref: k, prefN: VEST[k].n, comfort: VEST[k].c, comfortT: r(VEST[k].c * L), coolLaps: Math.max(1, Math.round(VEST[k].d * L)), wear: r(a + VEST[k].c * L), no: r(b), endNo: Math.round(0.035 * E * tl * 100) / 100, illWear: pc(illP(R, cw, d)), illNo: pc(illP(R, cn, d)) }; }
   function lapTime(R, c) {
     const tr = TRACKS[R.tr], tm = team(c.tm), d = drv(c.id), T = TYRE[c.comp], pm = PACE[c.pace];
-    const wearMul = tr.wear * S.regs.wear * pm.w * (1.12 - ((EQV ? A(d, "tyre") : 75 + (A(d, "tyre") - 75) * 1.8) + engE(tm, d) * 3) / 250) * carWear(tm) * (c.comp === "I" || c.comp === "W" ? (R.wet < 0.25 ? 3 : 1) : 1);
+    const wearMul = tr.wear * S.regs.wear * pm.w * (1.12 - ((EQV ? A(d, "tyre") : 75 + (A(d, "tyre") - 75) * 2.8) + engE(tm, d) * 3) / 250) * carWear(tm) * (c.comp === "I" || c.comp === "W" ? (R.wet < 0.25 ? 3 : 1) : 1);
     const wfc = trueWf(c.comp);
     let t = tr.base + perfDelta(tm, d, tr) - (c.tm === S.my ? setupB(c.id) : 0.02) + T.off + trueOff(c.comp) + T.deg * (c.age + (c.dw || 0)) * wearMul * wfc + pm.t;
     const life = T.life / (tr.wear * S.regs.wear * pm.w * wfc); t += cliffT(c.age + (c.dw || 0), life);
@@ -830,7 +831,7 @@ const F1 = (() => {
     if (R.heat) t += heatLoss(R, c, d) + (c.vest ? VEST[vestPref(d)].c : 0);
     // エネルギー管理：電気の配分がうまいほど速い（パワーの効くコースほど・燃料セーブ中は特に）。体力：レース後半に差が出る
     // 安定感：その週末の調子の波（低いほど実力を出し切れない日がある）。集中力：小さなミス（はみ出し・ロックアップ）がレース後半ほど出る。冷静さ：前後1秒以内の競り合いの重圧
-    if (!EQV && d.sub) { t += (R.day && R.day[c.id]) || 0; if (!R.sc && !R.vsc && rnd() < (100 - A(d, "conc")) / 100 * 0.18 * (0.4 + 1.2 * c.lap / R.laps)) t += 0.5 + rnd() * 2.5; if (gapNear(R, c) < 1.5) t += (74 - d.calm) * 0.008; }
+    if (!EQV && d.sub) { t += (R.day && R.day[c.id]) || 0; if (!R.sc && !R.vsc && rnd() < (100 - A(d, "conc")) / 100 * 0.28 * (0.4 + 1.2 * c.lap / R.laps)) t += 0.5 + rnd() * 2.5; if (gapNear(R, c) < 1.5) t += (74 - d.calm) * 0.008; }
     if (!EQV && d.sub) t += -(A(d, "ers") - 75) * (0.005 * (0.5 + tr.pw) + (c.pace === "lift" ? 0.004 : 0)) + Math.max(0, c.lap / R.laps - 0.5) * 2 * (75 - A(d, "fit")) * 0.005;
     return t + gauss() * (0.1 + (100 - A(d, "steady")) / 320);
   }
@@ -1074,7 +1075,7 @@ const F1 = (() => {
     if (rain) { R.rainRed = true; R.rainRedTo = Math.round((0.55 + rnd() * 0.12) * 100) / 100; R.rainTo = Math.min(R.rainTo, R.rainRedTo); } } // 雨の赤旗：雨が弱まるのを待って再開
   function startSC(R, why) { R.neutralId = (R.neutralId || 0) + 1; R.cars.forEach(c => c.drs = false); R.drsFrom = 999; R.sc = { left: ri(3, 5), from: R.lap }; scScale(R); R.scCount++; say(R, "{i:sc} L" + Math.max(1, R.lap) + " セーフティカー出動" + (why ? "：" + why : "") + "（ピットの損失が半分）", true); R.alerts.push({ k: "sc" }); }
   // タイヤだけのタイム（新品との比較用）
-  function tyreTime(R, c, comp, age) { const tr = TRACKS[R.tr], tm = team(c.tm), d = drv(c.id), T = TYRE[comp], wf = trueWf(comp), w = tr.wear * S.regs.wear * (1.12 - ((EQV ? A(d, "tyre") : 75 + (A(d, "tyre") - 75) * 1.8) + engE(tm, d) * 3) / 250) * carWear(tm) * wf; let t = T.off + trueOff(comp) + T.deg * age * w; const life = T.life / (tr.wear * S.regs.wear * wf); return t + cliffT(age, life); }
+  function tyreTime(R, c, comp, age) { const tr = TRACKS[R.tr], tm = team(c.tm), d = drv(c.id), T = TYRE[comp], wf = trueWf(comp), w = tr.wear * S.regs.wear * (1.12 - ((EQV ? A(d, "tyre") : 75 + (A(d, "tyre") - 75) * 2.8) + engE(tm, d) * 3) / 250) * carWear(tm) * wf; let t = T.off + trueOff(comp) + T.deg * age * w; const life = T.life / (tr.wear * S.regs.wear * wf); return t + cliffT(age, life); }
   const nextComp = c => { const nx = c.plan.stops[c.stopsDone]; if (nx) return nx.comp; return c.comp === "S" ? "M" : c.comp === "M" ? "H" : "M"; };
   // 前の車に対してアンダーカットが効くか・ピット後に何位で戻るか
   // 前の車に対してアンダーカットが効くか・ピット後に何位で戻るか（今の時点の「何周目のどこにいるか」で比べる）
@@ -1245,7 +1246,7 @@ const F1 = (() => {
       if (tm.milestones.length > 40) tm.milestones.length = 40; rec.myEv = ev; rec.podium = res.filter(c => !c.out).slice(0, 3).map(c => ({ id: c.id, tm: c.tm })); }
     S.teams.forEach(t => { if (t.id === S.my) return; const cs = res.filter(c => c.tm === t.id); let dm = 0; cs.forEach(c => { dm += gainM(c); if (c.out) dm -= 4; else if (c.pos === 1) dm += 10; else if (c.pos <= 3) dm += 5; else if (c.got) dm += 2; }); t.morale = moraleStep(moraleOf(t), dm, t); });
     rec.train = []; S.teams.forEach(t => { const p = (fl(t, "sim") - 1) * 0.03 * perRace(); t.drivers.forEach(id => { if (rnd() >= p) return; const d = drv(id), k = d.pace < d.pot && rnd() < 0.25 ? "pace" : pick(["craft", "cons", "tm", "wet", "calm"]); if (d[k] >= 98) return; d[k]++; d.salary = salaryOf(d); if (t.id === S.my) rec.train.push({ id, k }); }); });
-    S.last = rec; S.results = (S.results || []).concat([rec]);
+    recRace(res, tr, fLap); S.last = rec; S.results = (S.results || []).concat([rec]);
     S.teams.forEach(tm => { const got = res.filter(c => c.tm === tm.id).reduce((t, c) => t + c.got, 0); tm.budget += (1 + got * 0.3) * perRace(); });
     news("第" + rec.round + "戦 " + tr.name + "：優勝 " + rec.winner + "（" + rec.wteam + "）");
     f2Round(tr); jrTrain();
@@ -1324,10 +1325,10 @@ const F1 = (() => {
   const nextTr = () => S.round < S.calendar.length ? TRACKS[S.calendar[S.round]] : null;
   // ---- オフの出来事（1冬1枚・2択） ----
   const OFFEV = {
-    poach: { when: tm => true, data: tm => ({ r: S.teams.filter(t => t.id !== tm.id).sort((a, b) => b.budget - a.budget)[0].id }), make: (tm, x) => { const r = team(x.r) || S.teams.find(t => t.id !== tm.id); return { title: "技術責任者に引き抜きの話", text: r.name + " が、うちの技術責任者に今の倍の年俸を出すと言っている。本人は迷っている。", ch: [["昇格させて引き止める（$6M・開発力 +1）", () => { pay(tm, 6); tm.devp = clamp(tm.devp + 1, 0, 99); return "技術責任者を昇格させて引き止めた（開発力 +1）"; }], ["送り出す（移籍金 +$10M・開発力 −2）", () => { tm.budget = r1(tm.budget + 10); tm.devp = clamp(tm.devp - 2, 0, 99); r.devp = clamp(r.devp + 1, 0, 99); return "技術責任者は " + r.name + " へ移った（移籍金 $10M）"; }]] }; } },
+    camp2: { when: tm => tm.drivers.length > 0, data: tm => ({ d: tm.drivers.slice().sort((a, b) => A(drv(a), "fit") - A(drv(b), "fit"))[0] }), make: (tm, x) => { const d = drv(x.d); if (!tm.drivers.includes(x.d)) throw new Error("いない"); return { title: d.name + " の冬の過ごし方", text: d.name + " が、冬の練習を何に使うか相談してきた。両方やる時間はない。", ch: [["高地で体を作る（体力 +5）", () => { d.fit = clamp(A(d, "fit") + 5, 40, 98); return d.name + " は高地合宿で体を作った（体力 +5）"; }], ["シミュレーターにこもる（適応力 +3・フィードバック +2）", () => { d.adapt = clamp(d.adapt + 3, 35, 98); d.dev = clamp(d.dev + 2, 35, 98); return d.name + " はシミュレーターで走り込んだ（適応力 +3・フィードバック +2）"; }]] }; } },
     sponsorRes: { when: tm => academyOf(tm.id).some(id => drv(id)), data: tm => ({ j: academyOf(tm.id).map(drv).filter(Boolean).sort((a, b) => b.pot - a.pot)[0].id }), make: (tm, x) => { const j = drv(x.j) || academyOf(tm.id).map(drv)[0]; return { title: "スポンサーの押し込み", text: "スポンサーが、自分たちの推すドライバーをリザーブとして冬のシミュレーター作業に入れてほしいと言ってきた。そうなると、ジュニアの " + j.name + " が乗る時間は減る。", ch: [["受ける（+$8M）", () => { tm.budget = r1(tm.budget + 8); return "スポンサーの推すドライバーを冬のリザーブに入れた（+$8M）"; }], ["断って " + j.name + " を乗せる（" + j.name + " 速さ +1・バトル +1・愛着 +10）", () => { j.pace = clamp(j.pace + 1, 0, 99); j.craft = clamp(j.craft + 1, 0, 99); addLoy(j, 10); return j.name + " が冬のシミュレーター作業を担当した（速さ +1・バトル +1）"; }]] }; } },
     overtime: { when: tm => S.off && !S.off.newCar, make: tm => ({ title: "工場の冬の残業", text: "新車の設計が佳境だ。工場長が「冬休みを削れば、もう一段詰められる」と言っている。", ch: [["残業を頼む（$6M・今冬の新車の伸び ×1.1）", () => { pay(tm, 6); tm.otS = S.season; return "冬の残業を頼んだ（今冬の新車の伸び ×1.1）"; }], ["しっかり休ませる（チームの士気 +5）", () => { addMor(tm, 5); return "冬休みをしっかり取らせた（士気 +5）"; }]] }) },
-    launch: { when: tm => true, make: tm => ({ title: "新車の発表会", text: "マーケティング担当が、新車の発表会を大きな会場で開きたいと言っている。", ch: [["派手に開く（費用 $2M・スポンサーから +$7M・地元の F1 熱 +3）", () => { tm.budget = r1(tm.budget + 5); const n = S.nations && S.nations[tm.nat]; if (n) n.fever = clamp(n.fever + 3, 0, 100); return "派手な発表会を開いた（差し引き +$5M）"; }], ["工場で静かに済ませる（浮いた時間で信頼性 +2）", () => { tm.car.rel = clamp(tm.car.rel + 2, 50, 99); return "発表は工場で済ませ、その分を信頼性の詰めに回した（信頼性 +2）"; }]] }) }
+    coach: { when: tm => tm.drivers.length > 0, data: tm => ({ d: tm.drivers.slice().sort((a, b) => drv(a).age - drv(b).age)[0], h: S.hall && S.hall.length ? S.hall[S.hall.length - 1].id : null }), make: (tm, x) => { const d = drv(x.d), hd = x.h != null && drv(x.h); if (!tm.drivers.includes(x.d)) throw new Error("いない"); return { title: "引退した名ドライバーの申し出", text: (hd ? "殿堂入りした " + hd.name + " " : "引退した名ドライバー") + "が「" + d.name + " をひと冬みてもいい」と言ってきた。教わる中身はこちらで選べる。", ch: [["競り合いを教わる（$2M・" + d.name + " バトル +2）", () => { pay(tm, 2); d.craft = clamp(d.craft + 2, 35, 98); return d.name + " が競り合いのこつを教わった（バトル +2）"; }], ["心の持ち方を教わる（$2M・" + d.name + " 冷静さ +4）", () => { pay(tm, 2); d.calm = clamp(d.calm + 4, 20, 98); return d.name + " が心の持ち方を教わった（冷静さ +4）"; }]] }; } }
   };
   function genOffEv() { const tm = me(); if (!tm) return null; const pool = Object.keys(OFFEV).filter(k => k !== S.offEvLast && (() => { try { return OFFEV[k].when(tm); } catch (er) { return false; } })()); if (!pool.length) return null;
     const id = pick(pool), data = OFFEV[id].data ? OFFEV[id].data(tm) : {}; S.offEvLast = id; return { id, data, season: S.season }; }
@@ -1816,8 +1817,10 @@ const F1 = (() => {
   // 移籍金：残りの契約・実力・若さ（伸びしろ）
   const transferFee = d => Math.round(d.salary * Math.max(1, d.contract) * 0.4 + Math.max(0, d.pace - 74) * 1.6 + (d.age <= 24 ? Math.max(0, d.pot - d.pace) * 1.2 : 0));
   // 本人の乗り気（0〜1）：行き先の方が魅力的か − 愛着。移籍先は年俸を上げてくれる分だけ少し前向き
-  function willMove(d, to) { const from = teamOf(d.id), v = teamAppeal(to) - (from ? teamAppeal(from) : 20) - loyalOf(d) * 0.3 + 10; return 1 / (1 + Math.exp(-v / 8)); }
+  function willMove(d, to) { const from = teamOf(d.id), v = teamAppeal(to) - (from ? teamAppeal(from) : 20) - loyalOf(d) * 0.3 + 10 - (S.champId === d.id ? 25 : 0); return 1 / (1 + Math.exp(-v / 8)); }
   const willTxt = p => p >= 0.65 ? "乗り気" : p >= 0.35 ? "迷っている" : "乗り気でない";
+  // 契約が切れた CPU のドライバーが残る確率：強いチームほど本人が残りたがり、チームも速い人は手放さない。空きにずっと速い人がいれば乗り換える
+  function keepP(tm, d) { const best = Math.max(0, ...S.free.map(x => drv(x)).filter(x => x.age < 36).map(x => x.pace)), mate = tm.drivers.filter(x => x !== d.id).map(x => drv(x).pace)[0] || d.pace, p = 0.35 + teamAppeal(tm) / 160 + loyalOf(d) / 500 + (d.pace - Math.max(mate - 4, best)) * 0.03; if (S.champId === d.id) return 0.96; return clamp(p, 0.15, 0.95) * (d.age >= 36 ? 0.6 : 1); }
   // 空いた CPU のシートを空きドライバーで埋める
   function fillCpu(tm) { while (tm.drivers.length < 2) { const d = S.free.map(drv).sort((a, b) => (b.pace + (tm.budget < 90 ? b.sponsor : 0)) - (a.pace + (tm.budget < 90 ? a.sponsor : 0)))[0]; if (!d) break; S.free = S.free.filter(x => x !== d.id); tm.drivers.push(d.id); d.contract = ri(1, 3); d.loyal = 25; d.salary = salaryOf(d); tm.budget += d.sponsor; news(d.name + " が " + tm.name + " と契約"); } }
   // ドライバーを移す（買い手は遅い方を放出して空ける）
@@ -1839,7 +1842,7 @@ const F1 = (() => {
         .filter(x => b.budget >= x.fee + 15).sort((x, y) => y.d.pace - x.d.pace).slice(0, 4).find(x => rnd() < willMove(x.d, b));
       if (!tgt) return;
       if (tgt.t.id === S.my) { offers.push({ id: tgt.d.id, from: b.id, fee: tgt.fee, done: false }); return; }
-      if (rnd() < clamp((tgt.t.budget - 110) / 150, 0, 0.75)) return; // お金のあるチームは売らない
+      if (rnd() < clamp((tgt.t.budget - 110) / 150, 0, 0.75) || rnd() < clamp((teamAppeal(tgt.t) - 45) / 60, 0, 0.85)) return; // お金のあるチームは売らない
       rec.moves.push(moveDriver(tgt.d, tgt.t, b, tgt.fee));
     });
     offers.forEach(o => news("{i:mail} " + team(o.from).name + " から " + drv(o.id).name + " に移籍の打診（移籍金 " + money(o.fee) + "）"));
@@ -1862,9 +1865,39 @@ const F1 = (() => {
     S.off.tried.push(id); if (rnd() > willMove(d, tm)) { news(d.name + " に移籍を持ちかけたが断られた"); save(); return { ok: false, msg: d.name + " に断られました（" + from.name + " に残る）" }; }
     const mv = moveDriver(d, from, tm, fee); d.contract = clamp(years || 2, 1, 3); S.off.rec.moves = (S.off.rec.moves || []).concat([mv]); fillCpu(from); save(); return { ok: true, msg: d.name + " を " + money(fee) + " で獲得しました" };
   }
+  // ---- 記録と殿堂 ----
+  // 1季・1戦の記録（S.recs[k] = { v: 値, id: ドライバー, tn: チーム名, s: シーズン, gp }）。low は小さいほど上
+  const RECS = { sw: { n: "1シーズン最多勝", u: "勝" }, sp: { n: "1シーズン最多得点", u: "点" }, so: { n: "1シーズン最多ポール", u: "回" }, st: { n: "最長の連勝", u: "連勝" }, yw: { n: "最年少優勝", u: "歳", low: true }, ow: { n: "最年長優勝", u: "歳" }, cb: { n: "最も後ろからの優勝", u: "番手スタート" }, yc: { n: "最年少王者", u: "歳", low: true } };
+  function setRec(k, v, d, tn, gp) { S.recs = S.recs || {}; const o = S.recs[k], D = RECS[k]; if (!v || o && !(D.low ? v < o.v : v > o.v)) return false; S.recs[k] = { v, id: d.id, n: d.name, tn, s: S.season, gp: gp || null };
+    // 知らせは、2季目からで、同じ人が同じ季に更新し続けている間は1回だけ
+    if (o && S.season > 1 && !(o.id === d.id && o.s === S.season)) { news("{i:trophy} 新記録：" + D.n + " " + v + D.u + "（" + d.name + "。これまでは " + ((drv(o.id) || {}).name || o.n) + " の " + o.v + D.u + "）"); const t = teamOf(d.id); if (t && t.id === S.my) { t.milestones = t.milestones || []; t.milestones.unshift({ season: S.season, round: S.round + (gp ? 1 : 0), gp: gp || "最終戦", text: d.name + " が歴代記録を更新（" + D.n + " " + v + D.u + "）" }); } }
+    return true; }
+  function recRace(res, tr, fLap) { res.forEach(c => { const k = drv(c.id).career; if (c.pos <= 3 && c.cls) k.pod = (k.pod || 0) + 1; if (c.grid === 1) k.pole = (k.pole || 0) + 1; if (c.got) k.pts = (k.pts || 0) + c.got; }); if (fLap) { const k = drv(fLap.id).career; k.fl = (k.fl || 0) + 1; }
+    const w = res[0]; if (w.out) { S.wst = null; return; } const d = drv(w.id), tn = team(w.tm).name; d.career.tw = d.career.tw || {}; d.career.tw[tn] = (d.career.tw[tn] || 0) + 1;
+    S.wst = S.wst && S.wst.id === w.id ? { id: w.id, n: S.wst.n + 1 } : { id: w.id, n: 1 };
+    setRec("st", S.wst.n >= 2 ? S.wst.n : 0, d, tn, tr.name); setRec("yw", d.age, d, tn, tr.name); setRec("ow", d.age, d, tn, tr.name); setRec("cb", w.grid >= 2 ? w.grid : 0, d, tn, tr.name); setRec("sw", d.wins, d, tn, tr.name); }
+  // シーズン総集編：[見出し, 文] の並び
+  function seasonDigest(dt) { const rs = S.results || [], out = []; if (!rs.length) return out; const N = rs.length, nm = id => (drv(id) || {}).name || "?", top = o => Object.keys(o).sort((a, b) => o[b] - o[a])[0];
+    const cum = {}; let clinch = null; rs.forEach((r, i) => { r.res.forEach(x => cum[x.id] = (cum[x.id] || 0) + (x.got || 0)); if (clinch == null) { const s = Object.values(cum).sort((a, b) => b - a); if (s[0] - (s[1] || 0) > (N - 1 - i) * POINTS[0]) clinch = i; } });
+    if (dt[1]) out.push(["タイトル争い", dt[0].name + " が " + dt[0].pts + " 点。2位 " + dt[1].name + " と " + (dt[0].pts - dt[1].pts) + " 点差" + (clinch == null || clinch >= N - 1 ? "。最終戦までもつれた" : "。第" + (clinch + 1) + "戦 " + rs[clinch].name + " で決めた")]);
+    const win = {}, pole = {}; let run = null, best = null, back = null, near = null, pass = null; const past = {};
+    rs.forEach(r => { const w = r.res[0]; r.res.forEach(x => { if (x.grid === 1) pole[x.id] = (pole[x.id] || 0) + 1; }); if (w.out) { run = null; return; } win[w.id] = (win[w.id] || 0) + 1; run = run && run.id === w.id ? { id: w.id, n: run.n + 1 } : { id: w.id, n: 1 }; if (!best || run.n > best.n) best = run; if (!back || w.grid > back.g) back = { id: w.id, g: w.grid, r: r.name }; const s = r.res[1]; if (s && s.gap != null && !s.lapsDown && (!near || s.gap < near.g)) near = { a: w.id, b: s.id, g: s.gap, r: r.name }; if (r.passes && (!pass || r.passes > pass.n)) pass = { n: r.passes, r: r.name }; });
+    const tw = top(win), tp = top(pole); if (tw) out.push(["最多勝", nm(+tw) + " " + win[tw] + " 勝（全" + N + "戦）" + (best && best.n >= 3 ? "。最長は " + nm(best.id) + " の " + best.n + " 連勝" : "") + "。勝った人は " + Object.keys(win).length + " 人"]); if (tp) out.push(["最多ポール", nm(+tp) + " " + pole[tp] + " 回"]);
+    if (back && back.g >= 4) out.push(["最大の逆転", back.r + "：" + nm(back.id) + " が " + back.g + " 番手から優勝"]); if (near) out.push(["最も僅差", near.r + "：" + nm(near.a) + " が " + nm(near.b) + " を " + near.g.toFixed(1) + " 秒差で抑えた"]); if (pass) out.push(["最も抜き合い", pass.r + "（追い抜き " + pass.n + " 回）"]);
+    const first = dt.filter(d => d.wins && d.career.wins === d.wins && !(d.career.w0)).map(d => d.name); if (first.length && S.season > 1) out.push(["初優勝", first.join("・")]);
+    const tm = me(), my = tm.drivers.map(drv).filter(Boolean); if (my.length === 2) { let a = 0, b = 0; rs.forEach(r => { const x = r.res.find(c => c.id === my[0].id), y = r.res.find(c => c.id === my[1].id); if (x && y) x.pos < y.pos ? a++ : b++; }); let bs = null; rs.forEach(r => r.res.forEach(c => { if (c.tm === tm.id && !c.out && (!bs || c.pos < bs.p)) bs = { p: c.pos, id: c.id, r: r.name }; })); out.push(["うちのチーム", my[0].name + " " + a + " − " + b + " " + my[1].name + "（決勝で前に出た回数）" + (bs ? "。最高は " + bs.r + " の " + nm(bs.id) + " " + bs.p + " 位" : "")]); }
+    return out; }
+  // 殿堂：王者、または10勝以上、または表彰台30回以上で引退した人
+  function toHall(d, season) { S.hall = S.hall || []; const c = d.career; if (d.hall || !(c.titles || c.wins >= 10 || (c.pod || 0) >= 30)) return false; d.hall = true; const t = Object.keys(c.tw || {}).sort((a, b) => c.tw[b] - c.tw[a])[0] || null;
+    S.hall.push({ id: d.id, n: d.name, nat: d.nat, age: d.age, s: season, starts: c.starts, wins: c.wins, titles: c.titles, pod: c.pod || 0, pole: c.pole || 0, tm: t }); if (season) news("{i:trophy} " + d.name + " が殿堂入り（タイトル " + c.titles + " 回・" + c.wins + " 勝）"); return true; }
+  // 通算の順位（引退した人も含む）
+  const careerTop = (k, n) => Object.values(S.drivers).filter(d => d.career && d.career[k] > 0).sort((a, b) => b.career[k] - a.career[k] || a.career.starts - b.career.starts).slice(0, n || 5).map(d => ({ id: d.id, n: d.name, nat: d.nat, v: d.career[k], act: !!teamOf(d.id) }));
+  // 途中のセーブ：今季の表彰台などは今あるレース結果から数え、前に引退した名選手も殿堂に入れる
+  function recMig() { S.recV = 1; S.recs = S.recs || {}; S.hall = S.hall || []; (S.results || []).forEach(r => r.res.forEach(x => { const d = drv(x.id); if (!d) return; const c = d.career; if (x.pos <= 3 && x.cls) c.pod = (c.pod || 0) + 1; if (x.grid === 1) c.pole = (c.pole || 0) + 1; if (x.got) c.pts = (c.pts || 0) + x.got; }));
+    const act = new Set(S.teams.flatMap(t => t.drivers).concat(S.free, S.f2 ? S.f2.drivers : [], ...Object.values(S.academy || {}))); Object.values(S.drivers).forEach(d => { if (!act.has(d.id) && d.age >= 36) toHall(d, null); }); S.recPart = S.season > 1 || S.round > 0; }
   function endSeason() { backup("第" + S.season + "シーズン 全戦終了時");
     const dt = driverTable(), tt = teamTable(), myDevp0 = me().devp, myStaff0 = { strat: me().staff.strat.skill, crew: me().staff.crew.skill }, rec = { season: S.season, champ: dt[0].name, champTeam: teamOf(dt[0].id).name, cons: tt[0].name, myRank: tt.indexOf(me()) + 1, myPts: me().pts, my: me().name, reg: null };
-    S.history.push(rec); dt[0].career.titles++;
+    rec.dig = seasonDigest(dt); rec.champId = dt[0].id; dt.forEach(d => { const tn = teamOf(d.id).name; setRec("sw", d.wins, d, tn); setRec("sp", d.pts, d, tn); setRec("so", (S.results || []).filter(r => r.res.some(x => x.id === d.id && x.grid === 1)).length, d, tn); if (d.career.wins) d.career.w0 = 1; }); setRec("yc", dt[0].age, dt[0], teamOf(dt[0].id).name); S.history.push(rec); dt[0].career.titles++; S.champId = dt[0].id;
     if (S.rk && S.rk.season === S.season && S.rk.skip > 0 && S.rk.n < 2) { const f = r1(1.5 * (2 - S.rk.n)); me().budget -= f; news("{i:warn} ルーキーのフリー走行義務を果たせず、罰金 $" + f + "M"); }
     // お金：スポンサー＋賞金＋ペイドライバー − 給料 − PU代
     tt.forEach((tm, i) => { const sal = tm.drivers.reduce((t, id) => t + drv(id).salary, 0) + tm.staff.strat.salary + tm.staff.crew.salary + (tm.engs || []).reduce((a, x) => a + x.salary, 0), fee = tm.works ? 0 : pu(tm.pu).fee, pay = tm.drivers.reduce((t, id) => t + drv(id).sponsor, 0); const carry = Math.max(0, tm.budget) * 0.25; tm.lastYear = { owner: tm.owner, sponsor: tm.sponsor, prize: (S.teams.length - i) * 4, pay, sal, fee, carry: r1(carry) }; tm.budget = Math.max(60, Math.round(tm.owner + tm.sponsor + (S.teams.length - i) * 4 + pay - sal - fee + carry)); { const sp0 = tm.sponsor; tm.sponsor = clamp(Math.round(tm.sponsor + (6 - i) * 1.5), 30, 130); tm.lastYear.spUp = tm.sponsor - sp0; } tm.hist.push(i + 1); tm.pts = 0; });
@@ -1911,8 +1944,8 @@ const F1 = (() => {
     const retire = Object.values(S.drivers).filter(d => d.age >= 36 && rnd() < 0.3 + (d.age - 36) * 0.25 || d.age >= 40);
     // CPU：契約切れ・引退の穴埋め（強い人から。お金の少ないチームはペイドライバー）
     const seat = [];
-    S.teams.forEach(tm => { tm.drivers = tm.drivers.filter(id => { const d = drv(id); if (retire.includes(d)) { news(d.name + " が引退"); return false; } if (tm.id !== S.my && d.contract <= 0 && !(d.age < 34 && rnd() < 0.65)) { S.free.push(id); return false; } if (d.contract <= 0) { if (tm.id === S.my) d.expiring = true; else d.contract = ri(1, 3); } return true; }); });
-    retire.forEach(d => { S.free = S.free.filter(x => x !== d.id); });
+    S.teams.forEach(tm => { tm.drivers = tm.drivers.filter(id => { const d = drv(id); if (retire.includes(d)) { news(d.name + " が引退"); return false; } if (tm.id !== S.my && d.contract <= 0 && rnd() >= keepP(tm, d)) { S.free.push(id); return false; } if (d.contract <= 0) { if (tm.id === S.my) d.expiring = true; else d.contract = ri(1, 3); } return true; }); });
+    retire.forEach(d => { S.free = S.free.filter(x => x !== d.id); toHall(d, S.season); });
     // F2 の締め：チャンピオン・卒業（22歳以上か王者、ジュニア以外は F1 の空き候補へ）・新人
     if (S.f2) {
       const f2t = f2Table(), champ = f2t[0];
@@ -2067,7 +2100,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2340,6 +2373,7 @@ function offseason() {
   if (st === 0) {
     const oev = F1.offEvView();
     body = (oev ? `<div class="card selc"><h3>{i:mail} ${esc(oev.title)}</h3><p class="small">${esc(oev.text)}</p>${oev.ch.map((c, i) => `<button class="b ${i ? "" : "p"}" style="display:block;width:100%;margin-top:6px;text-align:left" data-oe="${i}">${esc(c)}</button>`).join("")}</div>` : "") + `<div class="card"><h3>第${r.season}シーズンの振り返り</h3><p>ドライバーズチャンピオン：<b>${esc(r.champ)}</b>（${esc(r.champTeam)}）</p><p>コンストラクターズ：<b>${esc(r.cons)}</b></p><p>${esc(r.my)}：<b>${r.myRank}位</b>（${r.myPts}点）</p>${ly && ly.prize != null ? `<p class="small">順位の賞金 <b>$${ly.prize}M</b>（${r.myRank}位）・来季のスポンサー収入 <b>${ly.spUp > 0 ? "+" : ""}${ly.spUp || 0}M</b>（順位が高いほど増え、低いと減る）</p>` : ""}${r.f2champ ? `<p class="small">F2 チャンピオン：<b>${esc(r.f2champ)}</b></p>` : ""}</div>
+      ${(r.dig || []).length ? `<div class="card"><h3>{i:trophy} 第${r.season}シーズン総集編</h3>${digHtml(r.dig)}</div>` : ""}
       <div class="card"><h3>ドライバーの成長（オフ）</h3>${growthHtml(r)}</div>
       ${r.reg || (r.moves || []).length || (r.calChange || []).length || (r.nCal && r.nCal[0] !== r.nCal[1]) || (r.puMoves || []).length || (r.puNews || []).length || (r.owners || []).length ? `<div class="card"><h3>来季の変化</h3>${(r.puNews || []).map(x => `<p class="small">{i:bolt} PU：${esc(x)}</p>`).join("")}${(r.owners || []).map(x => `<p class="small">{i:swap} オーナー交代・改名：${esc(x)}</p>`).join("")}${r.reg ? `<p class="bad"><b>規則変更：${esc(r.reg)}</b></p>` : ""}${(r.moves || []).map(m => `<p class="small">{i:swap} 移籍：${esc(m.name)}　${esc(m.from)} → <b>${esc(m.to)}</b>（移籍金 ${money(m.fee)}）</p>`).join("")}${(r.puMoves || []).map(m => `<p class="small">PU の乗り換え：${esc(m.tm)}　${esc(m.from)} → <b>${esc(m.to)}</b></p>`).join("")}${(r.calChange || []).map(c => `<p class="small">${c.out ? `GP終了：${esc(c.out)}（${esc(F1.natName(c.outC))}）` : ""}${c.out && c.inn ? " → " : ""}${c.inn ? `新規開催：${esc(c.inn)}（${esc(F1.natName(c.innC))}）` : ""}</p>`).concat(r.nCal && r.nCal[0] !== r.nCal[1] ? [`<p class="small"><b>今季は全${r.nCal[1]}戦</b>（昨季は${r.nCal[0]}戦）</p>`] : []).join("")}</div>` : ""}`;
   } else if (st === 1) {
@@ -2952,7 +2986,7 @@ function vTeam() {
   const seg = `<div class="seg">${[["drv", "ドライバー"], ["f2", "育成・F2"], ["staff", "スタッフ"], ["fac", "施設"], ["money", "お金"], ["set", "名前・セーブ"]].map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tm="${k}">${l}</button>`).join("")}</div>`;
   let body = "";
   if (sub === "drv") {
-    body = t.drivers.map(id => { const d = F1.drv(id); return `<div class="card"><div class="row"><b class="sp">${nb(d.nat)}${esc(d.name)}</b><span class="small muted">${d.age}歳・契約残り${d.contract}年・年俸${money(d.salary)}</span></div>${attrGrid(d)}<div style="margin-top:4px">${tags(d)}</div><p class="small muted">今季 ${d.pts}点・${d.wins}勝・表彰台${d.podiums}回／通算 ${d.career.starts}戦 ${d.career.wins}勝・タイトル${d.career.titles}回</p></div>`; }).join("")
+    body = t.drivers.map(id => { const d = F1.drv(id); return `<div class="card"><div class="row"><b class="sp">${nb(d.nat)}${esc(d.name)}</b><span class="small muted">${d.age}歳・契約残り${d.contract}年・年俸${money(d.salary)}</span></div>${attrGrid(d)}<div style="margin-top:4px">${tags(d)}</div><p class="small muted">今季 ${d.pts}点・${d.wins}勝・表彰台${d.podiums}回／通算 ${d.career.starts}戦 ${d.career.wins}勝・表彰台${d.career.pod || 0}回・タイトル${d.career.titles}回</p></div>`; }).join("")
       + `<div class="card"><h3>空いているドライバー</h3><p class="small muted">契約金（年俸の半分）を払って入れ替え。ペイドライバーはスポンサー資金を持ってくる。レース週末中は入れ替えできません。</p>${s.free.map(id => { const d = F1.drv(id); return `<div class="drvm"><div class="row"><b class="sp">${nb(d.nat)}${esc(d.name)}</b><span class="small muted">${d.age}歳・年俸${money(d.salary)}</span></div>${attrGrid(d)}<div style="margin:4px 0">${tags(d)}</div><select data-sw="${id}"><option value="">入れ替える…</option>${t.drivers.map(x => `<option value="${x}">${esc(F1.drv(x).name)} と（契約金 ${money(F1.drv(id).salary * 0.5)}）</option>`).join("")}</select></div>`; }).join("")}</div>`;
   } else if (sub === "f2") {
     const jrCtl = d => { const j = F1.jrOf(d), id = d.id, last = (s.f2.my || []).find(r => r.id === id), bt = (attr, v, on, label) => `<button class="b ${on ? "on" : ""}" style="padding:4px 8px" data-jr="${id}:${attr}:${v}">${label}</button>`;
@@ -3026,6 +3060,20 @@ function engHtml(t) { F1.engSync(t); const ds = t.drivers.map(F1.drv);
 function engBind(after) { document.querySelectorAll("[data-he]").forEach(b => b.onclick = () => { const [x, d] = b.dataset.he.split(":").map(Number); const r = F1.hireEng(x, d); toast(r.msg); after(); });
   document.querySelectorAll("[data-swe]").forEach(b => b.onclick = () => { if (!confirm("担当を入れ替えますか？（組んだ年数は0に戻る）")) return; const r = F1.swapEng(); toast(r.msg); after(); }); }
 /* ---------- 順位 ---------- */
+// 総集編の行
+const digHtml = dig => (dig || []).map(([a, b]) => `<div style="padding:4px 0"><b class="small">${esc(a)}</b><div class="small muted">${esc(b)}</div></div>`).join("");
+// 歴代：シーズン・記録・殿堂
+function histView(s, v) {
+  const seg = `<div class="seg">${[["season", "シーズン"], ["rec", "記録"], ["hall", "殿堂"]].map(([k, l]) => `<button class="${v === k ? "on" : ""}" data-hv="${k}">${l}</button>`).join("")}</div>`;
+  if (v === "rec") {
+    const mine = id => { const t = F1.teamOf(id); return t && t.id === s.my; }, part = s.recPart ? '<p class="hint">このセーブは途中から数え始めた。出走・勝利・タイトルは最初から、表彰台・ポール・得点・ファステストラップと下の「1シーズン・1戦の記録」は、数え始めてからのもの。</p>' : "";
+    const tops = [["wins", "勝利"], ["titles", "タイトル"], ["pod", "表彰台"], ["pole", "ポール"], ["fl", "ファステストラップ"], ["pts", "得点"], ["starts", "出走"]].map(([k, l]) => { const t = F1.careerTop(k, 5); return t.length ? `<div class="card"><h3>通算${l}</h3><table>${t.map((d, i) => `<tr class="${mine(d.id) ? "me" : ""}"><td>${i + 1}</td><td>${nb(d.nat)}${esc(d.n)}${d.act ? "" : '<span class="small muted">（今は F1 に乗っていない）</span>'}</td><td class="n"><b>${d.v}</b></td></tr>`).join("")}</table></div>` : ""; }).join("");
+    const ks = Object.keys(F1.RECS).filter(k => (s.recs || {})[k]);
+    return seg + part + `<div class="card"><h3>1シーズン・1戦の記録</h3>${ks.map(k => { const r = s.recs[k], D = F1.RECS[k], d = F1.drv(r.id); return `<div class="row" style="padding:5px 0;border-bottom:1px solid var(--line)"><span class="sp"><b class="small">${D.n}</b><div class="small muted">${esc(d ? d.name : r.n)}（${esc(r.tn)}・第${r.s}シーズン${r.gp ? " " + esc(r.gp) : ""}）</div></span><b>${r.v}${D.u}</b></div>`; }).join("") || '<p class="muted small">まだ記録がない。レースを走ると埋まっていく。</p>'}</div>` + tops;
+  }
+  if (v === "hall") return seg + `<div class="card"><h3>殿堂</h3><p class="hint">王者になった人、10勝以上の人、表彰台30回以上の人が引退すると入る。このゲームの中の成績だけを数える。</p>${(s.hall || []).slice().reverse().map(h => { const d = F1.drv(h.id); return `<div style="padding:7px 0;border-bottom:1px solid var(--line)"><b>${nb(h.nat)}${esc(d ? d.name : h.n)}</b>${h.titles ? ` <span class="small">{i:trophy} 王者 ${h.titles} 回</span>` : ""}<div class="small muted">${h.starts}戦 ${h.wins}勝・表彰台${h.pod}回・ポール${h.pole}回${h.tm ? "・主に " + esc(h.tm) : ""}${h.s ? "・第" + h.s + "シーズン末に " + h.age + "歳で引退" : "・引退"}</div></div>`; }).join("") || '<p class="muted small">まだ誰も入っていない。</p>'}</div>`;
+  return seg + `<div class="card">${s.history.slice().reverse().map(h => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>第${h.season}シーズン</b><div class="small muted">王者 ${esc(h.champ)}（${esc(h.champTeam)}）・コンストラクター ${esc(h.cons)}・${esc(h.my)} ${h.myRank}位（${h.myPts}点）${h.reg ? "・翌年から " + esc(h.reg) : ""}</div>${(h.dig || []).length ? `<details><summary class="small">総集編を見る</summary>${digHtml(h.dig)}</details>` : ""}</div>`).join("") || '<p class="muted small">まだ記録がありません</p>'}</div>`;
+}
 function vTable() {
   const sub = U.sub.tb || "drv", s = S();
   const seg = `<div class="seg">${[["drv", "ドライバー"], ["con", "コンストラクター"], ["cal", "カレンダー"], ["nat", "国"], ["hist", "歴代"]].map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tb="${k}">${l}</button>`).join("")}</div>`;
@@ -3035,8 +3083,9 @@ function vTable() {
   else if (sub === "nat") { const tm = s.teams, dr = Object.values(s.drivers).filter(d => F1.teamOf(d.id)), host = s.calendar.map(id => F1.TRACKS[id].c);
     body = `<div class="card"><h3>国ごとのF1熱</h3><p class="hint">その国のドライバーやチームが活躍する、GPを開催する、地元で勝つと上がる。熱が低いとGPの契約が更新されにくく、熱の高い国が新しくGPを開く。チームの国の熱はスポンサー集めにも効く。</p><div style="overflow-x:auto"><table><tr><th>国</th><th class="n">F1熱</th><th>GP</th><th>チーム・ドライバー</th></tr>${Object.keys(s.nations).sort((a, b) => s.nations[b].fever - s.nations[a].fever).map(c => `<tr class="${ME().nat === c ? "me" : ""}"><td>${nb(c)}${esc(F1.natName(c))}</td><td class="n">${rk(s.nations[c].fever)}</td><td>${host.includes(c) ? "開催" : ""}</td><td class="small">${tm.filter(x => x.nat === c).map(x => esc(x.short)).concat(dr.filter(d => d.nat === c).map(d => esc(d.name))).join("・")}</td></tr>`).join("")}</table></div></div>`; }
   else if (sub === "cal") body = `<div class="card"><div style="overflow-x:auto"><table>${s.calendar.map((tid, i) => { const tr = F1.TRACKS[tid], r = (s.results || []).find(x => x.round === i + 1); const g = s.gp[tid] || {}; const ce = r && (r.myEv || []).some(e => e.k !== "points") ? `<div><button class="b" data-cele="${r.round}" style="margin-top:3px;padding:3px 8px;font-size:12px">{i:trophy} お祝いを見る</button></div>` : ""; return `<tr class="${i === s.round ? "me" : ""}"><td>${i + 1}</td><td>${nb(tr.c)}${esc(tr.name)}${ce}<div class="small muted">${tr.month}月・${g.isNew ? "新規開催" : "契約あと" + g.left + "年"}</div></td><td class="small">${r ? "優勝 " + esc(r.winner) : i === s.round ? "次" : ""}</td></tr>`; }).join("")}</table></div></div>`;
-  else body = `<div class="card">${s.history.slice().reverse().map(h => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>第${h.season}シーズン</b><div class="small muted">王者 ${esc(h.champ)}（${esc(h.champTeam)}）・コンストラクター ${esc(h.cons)}・${esc(h.my)} ${h.myRank}位（${h.myPts}点）${h.reg ? "・翌年から " + esc(h.reg) : ""}</div></div>`).join("") || '<p class="muted small">まだ記録がありません</p>'}</div>`;
+  else body = histView(s, U.sub.hv || "season");
   $("#main").innerHTML = seg + body;
+  document.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { U.sub.hv = b.dataset.hv; render(); });
   document.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => { U.sub.tb = b.dataset.tb; render(); });
   document.querySelectorAll("[data-cele]").forEach(b => b.onclick = () => { const r = (s.results || []).find(x => x.round === +b.dataset.cele); if (r) celebrate(r, () => {}); });
 }
