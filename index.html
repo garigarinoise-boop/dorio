@@ -630,6 +630,8 @@ function gameId(){
   return m?m[1]:"main";
 }
 const GID=gameId();
+// 公開のとき、公開用の手順が日時に書き換える（ここが "dev" のままの版は、古い版の通知をしない）
+const APP_BUILD="2026-12-23T0044";
 
 /* DeckLog（ブシロード公式）のデッキコードを取り込むための中継プロキシ（Cloudflare Workers）。
    decklog.bushiroad.com の API は CORS 非対応のため直接fetchできず、これを経由する。
@@ -5224,6 +5226,30 @@ function renderHistory(){
   const nb=document.querySelector("#modalRoot .box");if(nb){nb.classList.add("hv-box");nb.scrollTop=st;}
 }
 
+/* ---------- 古い版の通知 ---------- */
+// 公開ページを開きっぱなしの人に「新しい版が出ています」と知らせる。勝手に読み込み直さない（対戦中に画面が切り替わらないように）
+function newerBuild(text,mine){
+  if(!mine||mine==="dev")return null;
+  const m=new RegExp("APP_BUILD"+"=\"([^\"]+)\"").exec(String(text||""));
+  return m&&m[1]!==mine?m[1]:null;
+}
+function showUpdateBanner(build){
+  if(document.getElementById("updBar"))return;
+  const bar=h("div",{id:"updBar",style:"position:fixed;top:0;left:0;right:0;z-index:10001;background:var(--gold,#e0a73a);color:var(--gold-ink,#1a1200);padding:8px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:13px;font-weight:700"},
+    h("span",{},"新しい版が公開されています。読み込み直してください（卓の中身は残ります）"),
+    h("button",{style:"font-weight:700",onclick:()=>{
+      if(dirty||inFlight){toast("同期中です。数秒おいてもう一度押してください");return;}
+      location.reload();}},"読み込み直す"),
+    h("button",{onclick:()=>bar.remove()},"あとで"));
+  document.body.append(bar);
+}
+let updShown=false;
+function checkUpdate(){
+  if(updShown||APP_BUILD==="dev"||!/^https?:$/.test(location.protocol)||typeof fetch!=="function")return;
+  fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(tx=>{
+    const nb=newerBuild(tx,APP_BUILD);if(nb){updShown=true;showUpdateBanner(nb);}
+  }).catch(()=>{});
+}
 /* ---------- 同時操作の合流 ---------- */
 // 前回の同期(base)・自分(mine)・相手(theirs)を場所ごとに比べる。片方だけが変えた場所はその変更を採る。
 // 両方が別の内容に変えた場所があれば、合流せずに conflict を返す（自分の操作を丸ごと取り消してやり直してもらう）。
@@ -6936,6 +6962,8 @@ function boot(){
   $("#logSend").onclick=sendLog;
   $("#logInput").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.isComposing)sendLog();});
   render();initSync();
+  setTimeout(checkUpdate,4000);setInterval(checkUpdate,300000);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkUpdate();});
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",boot);else boot();
 })();
