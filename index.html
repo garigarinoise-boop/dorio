@@ -99,6 +99,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .outs{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--ink-soft)}
 .out-dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line-strong);background:transparent;padding:0}
 .out-dot.on{background:var(--accent);border-color:var(--accent)}
+.sb-chg{display:flex;flex-direction:column;gap:4px;align-items:stretch}
 .change{font-size:11px;padding:4px 8px;border-radius:6px;border:1px solid var(--line-strong);background:var(--panel);color:var(--ink-soft)}
 .turnbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 8px;border-top:1px dashed var(--line);padding-top:8px;font-size:12px}
 .turnbar .who{font-weight:700}
@@ -4913,9 +4914,10 @@ function snapshotG(){
 function syncOuts(g=G){
   const b=g.board;if(!b)return;
   if(!b.outBase)b.outBase={p1:0,p2:0};
-  const atk=b.half==="top"?"p1":"p2";
-  const cur=(g.zones[atk]&&g.zones[atk].out)?g.zones[atk].out.length:0;
-  b.outs=Math.max(0,Math.min(3,cur-(b.outBase[atk]||0)));
+  // 公式：アウトエリアは「アウトを取ったときに守備側がカードを置く場所」。アウトの数は守備側のアウトエリアの枚数から数える（2026-12-22 に攻撃側から直した）
+  const def=b.half==="top"?"p2":"p1";
+  const cur=(g.zones[def]&&g.zones[def].out)?g.zones[def].out.length:0;
+  b.outs=Math.max(0,Math.min(3,cur-(b.outBase[def]||0)));
 }
 function save(skipUndo){
   G.rev=(G.rev||0)+1;G.updatedBy=clientId;
@@ -5457,13 +5459,13 @@ function renderScoreboard(){
     tpCtl(p));
   sb.append(team("p1",false));
   syncOuts();
-  const atkS=b.half==="top"?"p1":"p2";
+  const defS=b.half==="top"?"p2":"p1";   // アウトは守備側のアウトエリアの枚数
   const outs=h("div",{class:"outs"},h("span",{title:"アウトエリアの枚数から自動カウント。ズレたらドットをクリックで補正"},"OUT"));
   for(let i=0;i<3;i++)outs.append(h("button",{class:"out-dot"+(b.outs>i?" on":""),
     onclick:()=>{
       const target=(b.outs===i+1)?i:i+1;
-      const cur=((G.zones[atkS]&&G.zones[atkS].out)||[]).length;
-      b.outBase[atkS]=cur-target;
+      const cur=((G.zones[defS]&&G.zones[defS].out)||[]).length;
+      b.outBase[defS]=cur-target;
       pushLog(`アウト ${target}（補正）`);save();
     }}));
   sb.append(h("div",{class:"sb-mid"},
@@ -5475,7 +5477,8 @@ function renderScoreboard(){
         h("button",{class:b.half==="bot"?"on":"",onclick:()=>{b.half="bot";save();}},"裏")),
       h("button",{class:"step",onclick:()=>{b.inning++;save();}},"›")),
     outs,
-    h("button",{class:"change",onclick:doChange},"チェンジ ⟳")));
+    h("div",{class:"sb-chg"},h("button",{class:"change",onclick:doChange},"チェンジ ⟳"),
+      b.inning>=3?h("button",{class:"change",title:"3イニング同点のとき、追加イニングの準備（投手・アウト・打者・走者）をまとめて行う",onclick:openTiebreak},"タイブレーク準備"):null)));
   sb.append(team("p2",true));
   // line score (innings 1-5, more if extra innings)
   const cols=Math.min(15,Math.max(3,b.inning));
@@ -5933,8 +5936,82 @@ function doChange(){
   b.outs=0;b.swing=null;if(b.half==="top")b.half="bot";else{b.half="top";b.inning++;}
   const na=b.half==="top"?"p1":"p2";
   returnAllToLineup(na);  // 守備側（=次の攻撃側）がメインエリアに出していた登板投手を登板投手の場所へ戻す
-  if(b.outBase)b.outBase[na]=(G.zones[na].out||[]).length;
+  if(b.outBase)b.outBase[outgoingAtk]=(G.zones[outgoingAtk].out||[]).length;   // 次に守備側になる（今まで攻撃側だった）チームのアウト基準
   pushLog(`チェンジ → ${b.inning}回${b.half==="top"?"表":"裏"}`);save();
+}
+/* ---------- タイブレーク ---------- */
+// 公式：3イニング終了時に同点なら1イニング追加。追加イニングは表も裏も同じ準備をする。
+//  守備側：登板投手をメインエリアへ／山札の上からN枚をアウトエリアへ（裏向き）
+//  攻撃側：打順に沿って打者をメインエリアへ／打者の1つ前を一塁・2つ前を二塁（・3つ前を三塁）へ
+// 大会で違う：日本選手権2026＝一・二塁・アウト1枚、チャレンジカップ京都2024＝満塁・アウト2枚（dreamorder.com の各イベントページ・2026-12-22 確認）
+const TB_PRESETS=[
+  {key:"jcs2026",label:"日本選手権2026型",note:"一・二塁／アウト1枚",bases:2,outs:1},
+  {key:"kyoto2024",label:"チャレンジカップ京都2024型",note:"満塁／アウト2枚",bases:3,outs:2}
+];
+function tbIsPitcher(g,c){return !!c&&(c.role==="P"||((g.library[c.name]||{}).role==="P"));}
+// 実行前の見取り図（盤面は動かさない）
+function tbPlan(preset,g=G){
+  const b=g.board;syncOuts(g);
+  const atk=b.half==="top"?"p1":"p2",def=atk==="p1"?"p2":"p1",A=g.zones[atk],D=g.zones[def];
+  const inMain=(A.main||[]).find(c=>c&&!c.zone&&!tbIsPitcher(g,c));
+  const slot=inMain&&inMain.homeSlot!=null?inMain.homeSlot+1:((b.order&&b.order[atk])||1);
+  const lu=s=>((A.lineup[s]||[])[0])||null;
+  const plan={atk,def,slot,batterIn:!!inMain,batter:inMain?null:lu(slot-1),runs:[],problems:[],pitcher:null,pitcherIn:false,outsHave:b.outs||0,outsAdd:0};
+  if(!inMain&&!plan.batter)plan.problems.push(slot+"番の打者が打順にいません");
+  for(let k=1;k<=preset.bases;k++){
+    const s=(((slot-1-k)%9)+9)%9,key="b"+k,occ=(A[key]||[]).length>0;
+    plan.runs.push({base:key,slot:s+1,card:occ?null:lu(s),occupied:occ});
+    if(!occ&&!lu(s))plan.problems.push((s+1)+"番の選手が打順にいません（"+ZL[key]+"に置けません）");
+  }
+  plan.pitcherIn=(D.main||[]).some(c=>tbIsPitcher(g,c));
+  plan.pitcher=plan.pitcherIn?null:((D.mound||[])[0]||null);
+  if(!plan.pitcherIn&&!plan.pitcher)plan.problems.push("守備側の登板投手がいません");
+  const need=Math.max(0,preset.outs-plan.outsHave);
+  plan.outsAdd=Math.min(need,(D.md||[]).length);
+  if(plan.outsAdd<need)plan.problems.push("守備側の山札が足りません（アウトに置けるのは"+plan.outsAdd+"枚）");
+  return plan;
+}
+function tbApply(preset){
+  const p=tbPlan(preset),A=G.zones[p.atk],D=G.zones[p.def],b=G.board,say=[];
+  const face=c=>{c.down=false;delete c.reveal;};
+  if(p.batter){const c=A.lineup[p.slot-1].shift();face(c);A.main.push(c);say.push("打者"+p.slot+"番「"+dispName(c.name)+"」");}
+  p.runs.forEach(r=>{
+    if(!r.card)return;const i=A.lineup[r.slot-1].indexOf(r.card);if(i<0)return;
+    A.lineup[r.slot-1].splice(i,1);face(r.card);A[r.base].push(r.card);say.push(ZL[r.base]+r.slot+"番「"+dispName(r.card.name)+"」");});
+  if(p.pitcher){const i=D.mound.indexOf(p.pitcher);if(i>=0){D.mound.splice(i,1);face(p.pitcher);D.main.push(p.pitcher);}}
+  for(let k=0;k<p.outsAdd;k++){const c=D.md.shift();c.down=true;delete c.reveal;D.out.push(c);}
+  if(b.order)b.order[p.atk]=p.slot;
+  pushLog(`タイブレーク準備（${preset.label}）：${teamName(p.atk)} ${say.join("・")||"（変更なし）"}／${teamName(p.def)} ${p.pitcher?"投手「"+dispName(p.pitcher.name)+"」をメインへ・":""}${p.outsAdd?"山札の上"+p.outsAdd+"枚をアウトへ":"アウトはそのまま"}`,true);
+  sel=null;save();
+  return p;
+}
+function openTiebreak(){
+  let key="jcs2026";try{key=LS.getItem("dorio_tb")||key;}catch(e){}
+  const draw=()=>{
+    const preset=TB_PRESETS.find(x=>x.key===key)||TB_PRESETS[0],p=tbPlan(preset),b=G.board;
+    const nm=c=>c?"「"+dispName(c.name)+"」":"—";
+    const w=h("div",{});
+    w.append(h("h2",{},"タイブレーク準備"));
+    w.append(h("p",{class:"hint"},"公式：3イニング同点なら1イニング追加。追加イニングは表も裏も、攻守の準備を同じ手順で行います。いまの回（"+b.inning+"回"+(b.half==="top"?"表":"裏")+"）の準備をします。"));
+    const row=h("div",{class:"row",style:"margin-top:0"});
+    TB_PRESETS.forEach(x=>row.append(h("button",{class:x.key===preset.key?"pri":"",onclick:()=>{key=x.key;try{LS.setItem("dorio_tb",key);}catch(e){}draw();}},x.label+"（"+x.note+"）")));
+    w.append(row);
+    const li=[];
+    li.push(h("div",{class:"hv-sec"},teamName(p.atk)+"（攻撃）"));
+    li.push(h("div",{class:"hv-line"},p.batterIn?"打者はすでにメインエリアにいます":"打者 "+p.slot+"番 "+nm(p.batter)+" をメインエリアへ"));
+    p.runs.forEach(r=>li.push(h("div",{class:"hv-line"},ZL[r.base]+"："+(r.occupied?"すでにいます（そのまま）":r.slot+"番 "+nm(r.card)))));
+    li.push(h("div",{class:"hv-sec"},teamName(p.def)+"（守備）"));
+    li.push(h("div",{class:"hv-line"},p.pitcherIn?"投手はすでにメインエリアにいます":"登板投手 "+nm(p.pitcher)+" をメインエリアへ"));
+    li.push(h("div",{class:"hv-line"},"山札の上から"+p.outsAdd+"枚をアウトエリアへ（いまのアウト "+p.outsHave+"）"));
+    w.append(h("div",{},li));
+    if(p.problems.length)w.append(h("p",{class:"hint",style:"color:var(--accent);margin-top:8px"},"整っていない所：\n"+p.problems.join("\n")+"\n（置ける分だけ実行します。足りない札は手で動かしてください）"));
+    w.append(h("p",{class:"hint",style:"margin-top:8px"},"アウトの数は、守備側のアウトエリアの枚数から数えます（公式：アウトを取ったとき守備側がカードを置く）。"));
+    w.append(h("div",{class:"row"},
+      h("button",{class:"pri",onclick:()=>{tbApply(preset);closeModal();toast("タイブレークの準備をしました");}},"準備する"),
+      h("button",{onclick:closeModal},"やめる")));
+    modal(w,true);
+  };
+  draw();
 }
 function scoreExtractedCard(p,c,partner){
   // 生還処理の中核（呼び出し側が既に元のゾーンからc/partnerを取り出し済みの前提。得点+1、save()はしない）。
