@@ -746,7 +746,7 @@ const F1 = (() => {
   function runSprint() { const R = S.race && S.race.sp ? S.race : setupRace(null, true); R.cars.forEach(c => { if (c.tm === S.my) c.autoReact = true; }); advance(R, 0); let g = 0; while (!R.finished && g++ < 30000) advance(R, 60); return S.lastSp; }
   // スプリントのスタートのタイヤ：ピットなしで走り切るときの速さの見積もり
   function sprCosts(tr, d, x) { return ["S", "M", "H"].map(k => ({ k, cost: setsLeft(x.sets, k) ? planCost({ start: k, stops: [] }, tr, d, { sets: x.sets, est: x.est }) : Infinity })).sort((a, b) => a.cost - b.cost); }
-  function sprPlan(tr, d, wet, x, sk) { if (wet) return { start: wet > 0.72 ? "W" : "I", stops: [], fuel: "std" }; const l = sprCosts(tr, d, x); l.forEach(o => o.v = o.cost + (o.k === "H" ? 4 : o.k === "S" ? 1.5 : 0) /* 硬いタイヤは温まりが遅く、実際のスプリントもほとんどがミディアム */ + gauss() * (100 - sk) / 20); l.sort((a, b) => a.v - b.v); return { start: isFinite(l[0].cost) ? l[0].k : "M", stops: [], fuel: "std" }; }
+  function sprPlan(tr, d, wet, x, sk) { if (wet) return { start: wet > 0.72 ? "W" : "I", stops: [], fuel: "std" }; const l = sprCosts(tr, d, x); l.forEach(o => o.v = o.cost + (o.k === "H" ? 4 : o.k === "S" ? 8 : 0) /* 硬いタイヤは温まりが遅く、実際のスプリントもほとんどがミディアム */ + gauss() * (100 - sk) / 20); l.sort((a, b) => a.v - b.v); return { start: isFinite(l[0].cost) ? l[0].k : "M", stops: [], fuel: "std" }; }
   function setupRace(choices, sp) { applyTyreWin(TRACKS[S.calendar[S.round]]); if (!sp && sprDue()) runSprint(); /* スプリントを走らずに予選へ来たら、結果だけ先に出す */
     choices = choices || {};
     const tr = sp ? Object.assign({}, track(), { laps: sprLaps(track()) }) : track(), wetStart = rnd() < tr.rain * 0.8 * 0.35 ? 0.3 + rnd() * 0.5 : 0, willRain = !wetStart && rnd() < tr.rain * 0.8;
