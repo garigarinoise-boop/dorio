@@ -253,6 +253,39 @@ body.selmode{padding-bottom:76px}
 .pilecount{font-family:var(--font-num);font-size:11px;font-weight:700;color:var(--k1);background:var(--k38);
   border:1px solid var(--k39);border-radius:5px;padding:1px 4px;cursor:pointer;flex:0 0 auto}
 .zlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:8px;margin-top:8px}
+.hv-box{width:min(980px,100%)!important}
+.hv h2{font-size:16px;margin-bottom:6px}
+.hv-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}
+.hv-bar button,.hv-scenes button,.hv select{font-size:12.5px;padding:7px 11px;min-height:36px;border-radius:8px;border:1px solid var(--line-strong);background:var(--panel-2);color:var(--ink)}
+.hv-bar button:disabled{opacity:.45}
+.hv-pos{font-size:12.5px;color:var(--ink-soft);min-width:56px;text-align:right}
+.hv-scenes{display:flex;flex-wrap:wrap;gap:4px;max-height:104px;overflow:auto;margin:6px 0;padding:2px}
+.hv-scenes button{min-height:30px;padding:4px 9px;font-size:12px}
+.hv-scenes button.on{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--k1);font-weight:700}
+.hv-state{margin:8px 0}
+.hv-big{font-size:14px;font-weight:700;margin-bottom:4px}
+.hv-tbl{border-collapse:collapse;font-size:12px;width:100%}
+.hv-tbl th,.hv-tbl td{border:1px solid var(--line);padding:2px 4px;text-align:center;min-width:22px}
+.hv-tbl th:first-child{text-align:left;min-width:80px}
+.hv-tbl td.cur{background:var(--k44);font-weight:700}
+.hv-tbl td.tot{font-weight:700}
+.hv-teams{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.hv-team{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--panel-2);min-width:0}
+.hv-team.atk{border-color:var(--accent)}
+.hv-th{font-size:13.5px;font-weight:700}
+.hv-sub{font-size:11px;font-weight:400;color:var(--ink-soft)}
+.hv-sec{font-size:12px;font-weight:700;margin-top:8px;color:var(--ink-soft)}
+.hv-line{font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.hv-line b{color:var(--ink-soft);margin-right:6px}
+.hv-card{border-top:1px solid var(--line);padding:4px 2px;font-size:12px}
+.hv-card.mv{background:var(--k44)}
+.hv-cn{font-weight:700}
+.hv-ap{margin-left:6px;font-size:11px;color:var(--gold)}
+.hv-mv{margin-left:6px;font-size:11px;color:var(--accent)}
+.hv-eff{font-size:11px;color:var(--ink-soft);white-space:pre-wrap;margin-top:1px}
+.hv-ops{margin-top:10px;border-top:1px solid var(--line);padding-top:4px}
+.hv-mvl{font-weight:700}
+@media(max-width:700px){.hv-teams{grid-template-columns:1fr}}
 .zlcell{border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:4px}
 .cmini{background:var(--panel-2);border-radius:6px;padding:4px;min-height:40px}
 .cmini .t{font-size:11px;font-weight:700;line-height:1.2}
@@ -534,6 +567,7 @@ window.FIREBASE_CONFIG = {
     <button class="tb-btn" id="btnSync">手動同期</button>
     <button class="tb-btn" id="btnSolo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="7" y="4" width="12" height="16" rx="2"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/></svg> 一人回し</button>
     <button class="tb-btn tb-keep" id="btnUndo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg> 一手戻る</button>
+    <button class="tb-btn tb-keep" id="btnHist"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg> 場面振り返り</button>
     <button class="tb-btn" id="btnSwap">先攻⇄後攻</button>
     <button class="tb-btn" id="btnReset">新規対戦</button>
     <button class="tb-btn" id="btnHardReset">完全リセット</button>
@@ -4890,6 +4924,7 @@ function save(skipUndo){
   // 一手戻る用：自分の操作の前後を覚える（チャットやコインのようにログしか変わらないものは数えない）
   if(!skipUndo&&lastSnapshot&&canon({...lastSnapshot,log:0,rev:0,updatedBy:0})!==canon({...snap,log:0,rev:0,updatedBy:0})){undoStack.push({before:lastSnapshot,after:JSON.parse(JSON.stringify(snap))});if(undoStack.length>25)undoStack.shift();}
   lastSnapshot=JSON.parse(JSON.stringify(snap));
+  histRecord(snap);
   try{LS.setItem("dorio_g_"+GID,JSON.stringify(snap));
     LS.setItem("dorio_dl_p1",G.decklists.p1);LS.setItem("dorio_dl_p2",G.decklists.p2);}catch(e){}
   if(docRef){dirty=true;schedulePush();}
@@ -4944,7 +4979,247 @@ function applyRemote(d){
   const keep=picked();
   try{G=JSON.parse(JSON.stringify(d));}catch(e){G=d;}
   migrate();if(!keep||picked()!==keep)sel=null;closePop();render();prefetchInPlay();
-  lastSnapshot=JSON.parse(JSON.stringify(snapshotG()));
+  const sn=snapshotG();lastSnapshot=JSON.parse(JSON.stringify(sn));histRecord(sn);
+}
+
+/* ---------- 場面振り返り ---------- */
+// 操作のたびに卓の状態を、この端末に残す（山札・オーダーデッキの中身は枚数だけ）。DB には保存しない。
+// 記録は IndexedDB に置く。使えない端末では、画面を開いている間だけ残る。
+// あとから、打席ごとの場面を開いて「手札・場の札・選べた札・そのあとの操作」を見返せる。札の効果の判定はしない。
+const HIST_MAX=1600;
+let HIST=[],histSeen=null,histN=0,histIdb=null,histView=null,histKeyOn=false;
+function histHash(s){let x=5381;for(let i=0;i<s.length;i++)x=((x<<5)+x+s.charCodeAt(i))|0;return x>>>0;}
+function histCompact(s){
+  const z={};
+  ["p1","p2"].forEach(p=>{const src=(s.zones&&s.zones[p])||{},o={};
+    Object.keys(src).forEach(k=>{if(k==="md"||k==="od")o[k+"N"]=src[k].length;else o[k]=src[k];});z[p]=o;});
+  const nm={};
+  ["p1","p2"].forEach(p=>{const st=s.seats&&s.seats[p];nm[p]=(st&&st.name)||(s.names&&s.names[p])||(p==="p1"?"先攻":"後攻");});
+  return JSON.parse(JSON.stringify({game:s.createdAt||0,nm,zones:z,board:s.board,dice:s.dice}));
+}
+function histDb(){
+  if(histIdb)return histIdb;
+  histIdb=new Promise(res=>{try{
+    if(typeof indexedDB==="undefined"){res(null);return;}
+    const rq=indexedDB.open("dorio_hist",1);
+    rq.onupgradeneeded=()=>{rq.result.createObjectStore("e",{keyPath:"k"});};
+    rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);rq.onblocked=()=>res(null);
+  }catch(e){res(null);}});
+  return histIdb;
+}
+function histPut(e){histDb().then(d=>{if(!d)return;try{d.transaction("e","readwrite").objectStore("e").put(e);}catch(x){}});}
+function histDrop(list){if(!list.length)return;histDb().then(d=>{if(!d)return;try{const st=d.transaction("e","readwrite").objectStore("e");list.forEach(e=>st.delete(e.k));}catch(x){}});}
+// 同じ盤面が続いたら1つにまとめる（そのとき相手の操作の文だけは足す）
+function histMerge(list){
+  const out=[];
+  list.forEach(e=>{const p=out[out.length-1];
+    if(p&&p.game===e.game&&p.sig===e.sig)p.add=p.add.concat(e.add);else out.push(e);});
+  return out;
+}
+async function histLoad(){
+  const d=await histDb();if(!d)return;
+  const got=await new Promise(res=>{try{
+    const rq=d.transaction("e").objectStore("e").getAll(IDBKeyRange.bound(GID+":",GID+":\uffff"));
+    rq.onsuccess=()=>res(rq.result||[]);rq.onerror=()=>res([]);
+  }catch(e){res([]);}});
+  const have=new Set(HIST.map(e=>e.k));
+  HIST=histMerge(got.filter(e=>!have.has(e.k)).concat(HIST).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0));
+}
+function histRecord(snap){
+  try{
+    const c=histCompact(snap),sig=histHash(canon(c));
+    const logs=snap.log||[];
+    if(histSeen==null){try{histSeen=new Set(JSON.parse(LS.getItem("dorio_hs_"+GID)||"[]"));}catch(e){histSeen=new Set();}}
+    const add=logs.filter(e=>!histSeen.has(e.id)&&e.kind!=="chat").map(e=>({t:e.t,who:e.who||"",sys:!!e.sys,msg:e.msg}));
+    histSeen=new Set(logs.map(e=>e.id));
+    try{LS.setItem("dorio_hs_"+GID,JSON.stringify([...histSeen]));}catch(e){}
+    const last=HIST[HIST.length-1];
+    if(last&&last.game===c.game&&last.sig===sig){if(add.length){last.add=last.add.concat(add);histPut(last);}return;}
+    const t=Date.now();
+    const e={k:GID+":"+String(t).padStart(14,"0")+":"+String(histN++).padStart(5,"0"),game:c.game,t,rev:snap.rev||0,sig,c,add};
+    HIST.push(e);histPut(e);
+    if(HIST.length>HIST_MAX){histDrop(HIST.splice(0,HIST.length-HIST_MAX));}
+  }catch(e){}
+}
+// 打席（回・表裏・打順の番号）ごとにまとめる。結果は、打撃判定の文から取る
+function histScenes(list){
+  const out=[];
+  list.forEach((e,i)=>{
+    const b=e.c.board,atk=b.half==="top"?"p1":"p2",slot=(b.order&&b.order[atk])||1,key=b.inning+":"+b.half+":"+slot;
+    let g=out[out.length-1],res=g;   // res：この場面の操作の結果を書き込む打席
+    const z=(e.c.zones[atk])||{};
+    if(!g||g.key!==key){
+      const l=(z.lineup||[])[slot-1];
+      g={key,inning:b.inning,half:b.half,atk,slot,idx:[],batter:l&&l[0]?dispName(l[0].name):"",gotMain:false,result:""};
+      // 打撃判定の結果は、打順が次へ進んだ場面の操作に出る。その結果は前の打席のものにする
+      res=out[out.length-1];out.push(g);
+    }
+    g.idx.push(i);
+    const m=(z.main||[]).find(x=>x&&!x.zone);
+    if(m&&!g.gotMain){g.batter=dispName(m.name);g.gotMain=true;}
+    (e.add||[]).forEach(a=>{const r=/打撃判定 → ([^！\s]+)/.exec(a.msg||"");if(r&&res)res.result=r[1];});
+  });
+  return out;
+}
+function histPlace(e){
+  const m={};
+  ["p1","p2"].forEach(p=>{const z=e.c.zones[p]||{};
+    Object.keys(z).forEach(k=>{
+      if(k==="lineup")z.lineup.forEach((a,s)=>a.forEach(c=>{m[c.iid]={p,k,s,name:c.name,down:!!c.down};}));
+      else if(Array.isArray(z[k]))z[k].forEach(c=>{m[c.iid]={p,k,name:c.name,down:!!c.down};});
+    });});
+  return m;
+}
+// a の場面から b の場面までに、動いたカード（山札から出てきたカードは from が null）
+function histMoves(a,b){
+  const pa=histPlace(a),pb=histPlace(b),o=[];
+  Object.keys(pb).forEach(id=>{const x=pa[id],y=pb[id];
+    if(!x){if(y.k==="hand")o.push({iid:id,name:y.name,from:null,to:y});return;}
+    if(x.p!==y.p||x.k!==y.k||x.s!==y.s)o.push({iid:id,name:y.name,from:x,to:y});});
+  return o;
+}
+function histZoneName(x){return x?(x.k==="lineup"?"打順"+((x.s||0)+1):(ZL[x.k]||x.k)):"山札など";}
+// 見えるカード：自分の側・全部見る設定・表向きのカード
+function histVisible(p,c,vis){return vis==="both"||vis===p||!c.down;}
+function histDate(ms){const d=new Date(ms),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())+" "+z(d.getHours())+":"+z(d.getMinutes());}
+// 棋譜の文章。vis は、手札まで書く側（"p1"・"p2"・"both"・null＝書かない）
+function histExportText(list,vis){
+  if(!list.length)return "";
+  const f=list[0],l=list[list.length-1],b=l.c.board,nm=l.c.nm;
+  const out=[];
+  out.push("【ドリオ対戦卓 棋譜】先攻 "+nm.p1+" vs 後攻 "+nm.p2);
+  out.push("記録 "+histDate(f.t)+" 〜 "+histDate(l.t)+"（"+list.length+"場面）");
+  out.push("最後の場面："+b.inning+"回"+(b.half==="top"?"表":"裏")+" "+nm.p1+" "+b.score.p1+" - "+b.score.p2+" "+nm.p2);
+  out.push("");
+  histScenes(list).forEach(g=>{
+    out.push("■ "+g.inning+"回"+(g.half==="top"?"表":"裏")+" "+g.slot+"番 "+(g.batter||"？")+(g.result?" → "+g.result:""));
+    const e0=list[g.idx[0]];
+    if(vis)["p1","p2"].forEach(p=>{
+      if(vis!=="both"&&vis!==p)return;
+      const hand=((e0.c.zones[p]||{}).hand||[]).map(c=>dispName(c.name));
+      out.push("  手札（"+nm[p]+"）："+(hand.length?hand.join(" / "):"なし"));
+    });
+    g.idx.forEach(i=>{(list[i].add||[]).forEach(a=>{out.push("  ・"+(a.who?a.who+"："+a.msg:a.msg));});});
+  });
+  return out.join("\n");
+}
+function histSaveFile(text,name){
+  try{const blob=new Blob([text],{type:"text/plain;charset=utf-8"});
+    const a=h("a",{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);}catch(e){toast("保存できませんでした。コピーを使ってください");}
+}
+function histList(){return HIST.filter(e=>e.game===histView.game);}
+function openHistory(){
+  if(!HIST.length){toast("まだ記録がありません。操作すると、ここに場面が残ります");return;}
+  const games=[...new Set(HIST.map(e=>e.game))];
+  histView={game:games[games.length-1],i:null,showAll:false};
+  if(!histKeyOn){histKeyOn=true;document.addEventListener("keydown",e=>{
+    if(!histView||!document.querySelector("#modalRoot .hv")||/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||""))return;
+    if(e.key==="ArrowLeft"){histStep(-1);e.preventDefault();}else if(e.key==="ArrowRight"){histStep(1);e.preventDefault();}});}
+  renderHistory();
+}
+function histStep(d){const n=histList().length;histView.i=Math.max(0,Math.min(n-1,(histView.i==null?n-1:histView.i)+d));renderHistory();}
+function histZoneLine(p,z,k,vis){
+  const arr=Array.isArray(z[k])?z[k]:[];
+  const shown=arr.filter(c=>histVisible(p,c,vis)).map(c=>(c.zone?"ZONE":"")+dispName(c.name));
+  const hid=arr.length-shown.length;
+  if(!arr.length)return null;
+  return h("div",{class:"hv-line"},h("b",{},ZL[k]),shown.join("・")+(hid?(shown.length?" ＋":"")+"裏"+hid+"枚":""));
+}
+function histCardRow(c,moved){
+  const L=G.library[c.name]||{},dn=dispName(c.name),isP=c.role==="P"||L.role==="P";
+  const ap=isP?(L.dp!=null?"DP"+L.dp:"投"):(L.ap!=null?"AP"+L.ap:"");
+  const eff=c.eff||L.eff||"";
+  return h("div",{class:"hv-card"+(moved?" mv":"")},
+    h("div",{class:"hv-cn"},(c.zone?"ZONE ":"")+dn,ap?h("span",{class:"hv-ap"},ap):null,moved?h("span",{class:"hv-mv"},"→ 次に動かした："+moved):null),
+    eff?h("div",{class:"hv-eff"},eff):null);
+}
+function renderHistory(){
+  const list=histList();if(!list.length){closeModal();return;}
+  const n=list.length;if(histView.i==null||histView.i>=n)histView.i=n-1;
+  const i=histView.i,e=list[i],nx=list[i+1],c=e.c,b=c.board,me=mySeat();
+  const vis=(soloMode||!me||histView.showAll)?"both":me;
+  const scenes=histScenes(list),gi=scenes.findIndex(g=>g.idx.includes(i));
+  const games=[...new Set(HIST.map(x=>x.game))];
+  const atk=b.half==="top"?"p1":"p2";
+  const mvs=nx?histMoves(e,nx):[],movedBy={};
+  mvs.forEach(m=>{if(m.from)movedBy[m.iid]=histZoneName(m.to);});
+  const wrap=h("div",{class:"hv"});
+  wrap.append(h("h2",{},"場面振り返り"));
+  if(games.length>1){
+    const sel=h("select",{onchange:ev=>{histView.game=+ev.target.value;histView.i=null;renderHistory();}});
+    games.forEach((g,k)=>{const L=HIST.filter(x=>x.game===g);
+      const o=h("option",{value:String(g)},"試合"+(k+1)+"（"+histDate(L[0].t)+"〜・"+L.length+"場面）");if(g===histView.game)o.selected=true;sel.append(o);});
+    wrap.append(h("div",{class:"hv-bar"},sel));
+  }
+  // 打席の一覧
+  const sc=h("div",{class:"hv-scenes"});
+  scenes.forEach((g,k)=>{
+    sc.append(h("button",{class:k===gi?"on":"",onclick:()=>{histView.i=g.idx[0];renderHistory();}},
+      g.inning+(g.half==="top"?"表":"裏")+" "+g.slot+"番 "+(g.batter||"？")+(g.result?" "+g.result:"")));
+  });
+  wrap.append(sc);
+  // 操作の送り
+  const slider=h("input",{type:"range",min:"0",max:String(n-1),value:String(i),"aria-label":"場面の位置",style:"flex:1;min-width:120px",
+    onchange:ev=>{histView.i=+ev.target.value;renderHistory();}});
+  wrap.append(h("div",{class:"hv-bar"},
+    h("button",{onclick:()=>histStep(-1),disabled:i<=0?"":null},"◀ 前の操作"),
+    slider,
+    h("button",{onclick:()=>histStep(1),disabled:i>=n-1?"":null},"次の操作 ▶"),
+    h("span",{class:"hv-pos"},(i+1)+" / "+n)));
+  // 局面
+  const lines=(p)=>{const L=(b.line&&b.line[p])||[],cols=Math.max(9,b.inning);const row=h("tr",{},h("th",{},c.nm[p]));
+    for(let k=0;k<cols;k++)row.append(h("td",{class:k===b.inning-1&&p===atk?"cur":""},k<b.inning?String(L[k]||0):""));
+    row.append(h("td",{class:"tot"},String((b.score&&b.score[p])||0)));return row;};
+  const head=h("tr",{},h("th",{},""));for(let k=0;k<Math.max(9,b.inning);k++)head.append(h("th",{},String(k+1)));head.append(h("th",{},"計"));
+  wrap.append(h("div",{class:"hv-state"},
+    h("div",{class:"hv-big"},b.inning+"回"+(b.half==="top"?"表":"裏")+"　アウト "+(b.outs||0)+"　攻撃："+c.nm[atk]),
+    h("table",{class:"hv-tbl"},head,lines("p1"),lines("p2"))));
+  // 両チーム
+  const teams=h("div",{class:"hv-teams"});
+  ["p1","p2"].forEach(p=>{
+    const z=c.zones[p]||{},mine=(vis==="both"||vis===p);
+    const box=h("div",{class:"hv-team"+(p===atk?" atk":"")});
+    box.append(h("div",{class:"hv-th"},c.nm[p]+(p===atk?"（攻撃）":"（守備）"),
+      h("span",{class:"hv-sub"},"　TP "+((b.tp&&b.tp[p])!=null?b.tp[p]:"-")+"　山札 "+(z.mdN!=null?z.mdN:"-")+"枚　オーダーデッキ "+(z.odN!=null?z.odN:"-")+"枚")));
+    const hand=Array.isArray(z.hand)?z.hand:[];
+    box.append(h("div",{class:"hv-sec"},"手札（"+hand.length+"枚）"+(mine?"":"　非公開")));
+    if(mine){if(!hand.length)box.append(h("div",{class:"hv-line"},"なし"));hand.forEach(cd=>box.append(histCardRow(cd,movedBy[cd.iid])));}
+    ["mound","main","b1","b2","b3","support","inning","out","rest","team","reveal"].forEach(k=>{const el=histZoneLine(p,z,k,vis==="both"||vis===p?"both":"none");if(el)box.append(el);});
+    const lu=(z.lineup||[]).map((a,s)=>a[0]?(s+1)+" "+dispName(a[0].name):null).filter(Boolean);
+    if(lu.length)box.append(h("div",{class:"hv-line"},h("b",{},"打順"),lu.join("　")));
+    const bench=Array.isArray(z.bench)?z.bench:[];
+    if(bench.length){
+      box.append(h("div",{class:"hv-sec"},"控え（"+bench.length+"枚）"+(mine?"　代打・登板に使えた札":"　非公開")));
+      if(mine)bench.forEach(cd=>box.append(histCardRow(cd,movedBy[cd.iid])));
+    }
+    teams.append(box);
+  });
+  wrap.append(teams);
+  // 操作
+  const ops=h("div",{class:"hv-ops"});
+  ops.append(h("div",{class:"hv-sec"},"この場面になった操作"));
+  if((e.add||[]).length)e.add.forEach(a=>ops.append(h("div",{class:"hv-line"},"・"+(a.who?a.who+"："+a.msg:a.msg))));
+  else ops.append(h("div",{class:"hv-line"},"（記録なし）"));
+  ops.append(h("div",{class:"hv-sec"},"次にした操作"));
+  if(!nx)ops.append(h("div",{class:"hv-line"},"（これが最後の場面）"));
+  else{
+    (nx.add||[]).forEach(a=>ops.append(h("div",{class:"hv-line"},"・"+(a.who?a.who+"："+a.msg:a.msg))));
+    mvs.forEach(m=>{const hide=!(vis==="both"||vis===m.to.p||!m.to.down);
+      ops.append(h("div",{class:"hv-line hv-mvl"},"▶ "+(hide?"カード":"「"+dispName(m.name)+"」")+"　"+histZoneName(m.from)+" → "+histZoneName(m.to)));});
+    if(!(nx.add||[]).length&&!mvs.length)ops.append(h("div",{class:"hv-line"},"（盤面の細かい変化のみ）"));
+  }
+  wrap.append(ops);
+  wrap.append(h("p",{class:"hint"},"札の効果が使えたかの判定はしていません。そのときの手札・場・控えを、そのまま並べています。キーボードは ← → で送れます。"));
+  const full=histExportText(list,vis==="both"?"both":vis);
+  wrap.append(h("div",{class:"row"},
+    h("button",{onclick:()=>{histView.showAll=!histView.showAll;renderHistory();}},(soloMode||!me)?"（全員の札を表示中）":(histView.showAll?"相手の非公開札を隠す":"相手の非公開札も見る（試合後用）")),
+    h("button",{onclick:()=>{try{navigator.clipboard.writeText(full);toast("棋譜をコピーしました");}catch(x){toast("コピーできませんでした。保存を使ってください");}}},"棋譜をコピー"),
+    h("button",{onclick:()=>histSaveFile(full,"棋譜_"+GID+"_"+histDate(list[0].t).replace(/[ :]/g,"-")+".txt")},"棋譜を保存（.txt）"),
+    h("button",{onclick:closeModal},"閉じる")));
+  const old=document.querySelector("#modalRoot .box"),st=old?old.scrollTop:0;
+  modal(wrap);
+  const nb=document.querySelector("#modalRoot .box");if(nb){nb.classList.add("hv-box");nb.scrollTop=st;}
 }
 
 /* ---------- 同時操作の合流 ---------- */
@@ -6512,12 +6787,14 @@ function boot(){
     seedLibrary();layoutSide("p1");layoutSide("p2");
   }
   lastSnapshot=JSON.parse(JSON.stringify(snapshotG()));  // 起動直後の状態を「一手戻る」の初期基点にする
+  histLoad().then(()=>histRecord(snapshotG()));   // 場面振り返り：端末に残した記録を読み、今の盤面を足す
   try{const th=LS.getItem("dorio_theme");if(th)document.documentElement.setAttribute("data-theme",th);}catch(e){}
   initMobileUI();
   $("#btnShare").onclick=openShare;
   $("#btnImg").onclick=openImgImport;
   $("#btnSync").onclick=openSync;
   $("#btnUndo").onclick=undo;
+  $("#btnHist").onclick=openHistory;
   $("#btnReset").onclick=async()=>{
     if(!await uiConfirm("この卓を新規対戦でリセットします（デッキリスト・ライブラリ・着席は維持）。","リセット"))return;
     const dl={p1:G.decklists.p1,p2:G.decklists.p2},seats=G.seats,names=G.names,lib=G.library,ds=G.decksize;
