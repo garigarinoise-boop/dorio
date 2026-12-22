@@ -862,6 +862,21 @@ const F1 = (() => {
   const pk = () => { const z = rnd(); return z < 0.1 ? "dt" : z < 0.15 ? "sg" : "t"; };
   const atFault = d => rnd() < clamp(0.62 - (d.calm + d.cons) / 2 * 0.005, 0.1, 0.6);
   const carAt = (R, id) => R.cars.find(c => c.id === id);
+  // 周の中のどこにいるか（0〜1）。ピットに入った周は、線のすぐ後のレーン（1周の PIT_W）だけ遅く、箱の前で止まる。割合で持つので、途中で SC が出て時間が伸び縮みしても位置は飛ばない
+  // 止まる時間は画面で見えるように 4.5 秒足し、その分レーンを走る時間を縮める（ピットにいる合計は同じ）
+  const PIT_W = 0.06, cleanLt = c => c.pv ? Math.max(c.pv.d - c.pv.l - c.pv.s, c.pv.d * 0.3) : c.lt;
+  function pitPos(R, c) {
+    if (!c.pv || c.out || c.fin || !(c.lapEnd > c.lapStart)) return null;
+    const v = c.pv, p = clamp((R.t - c.lapStart) / (c.lapEnd - c.lapStart), 0, 1), P = PIT_W * cleanLt(c) + v.l + v.s, q = Math.min(0.9, P / v.d); if (p >= q) return null;
+    const box = 0.3 + 0.45 * (S.teams.findIndex(t => t.id === c.tm) / Math.max(1, S.teams.length - 1)), sd = v.s ? Math.min(0.6, (v.s + 4.5) / P) : 0, x = p / q, a = box * (1 - sd);
+    return { u: x < a ? x / (1 - sd) : x < a + sd ? box : (x - sd) / (1 - sd), stop: sd > 0 && x >= a && x < a + sd, q, s: v.s };
+  }
+  function lapFrac(R, c) {
+    const p = clamp((R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1), 0, 1); if (!c.pv || c.out || c.fin) return p;
+    const k = pitPos(R, c); if (k) return k.u * PIT_W; const q = Math.min(0.9, (PIT_W * cleanLt(c) + c.pv.l + c.pv.s) / c.pv.d); return PIT_W + (1 - PIT_W) * (p - q) / (1 - q);
+  }
+  // 画面に出す順位：コース上で今どこにいるか（計算用の order は線を越えたときだけ変わる）
+  const liveOrder = R => { const o = order(R); if (!R.started || R.finished || R.flag || (R.sc && R.sc.red) || o.some(c => !c.out && c.lap === 0)) return o; const live = o.filter(c => !c.out), i = new Map(o.map((c, k) => [c, k])), v = new Map(live.map(c => [c, c.lap + lapFrac(R, c)])); return live.sort((a, b) => v.get(b) - v.get(a) || i.get(a) - i.get(b)).concat(o.filter(c => c.out)); };
   const order = R => R.cars.filter(c => !c.out).sort((a, b) => (b.fin - a.fin) || b.lap - a.lap || (a.fin ? a.finT - b.finT : a.tot - b.tot) || a.grid - b.grid).concat(R.cars.filter(c => c.out).sort((a, b) => b.lap - a.lap));
 
   // ---- ヒートハザード ----
@@ -916,6 +931,7 @@ const F1 = (() => {
   const tlog = (R, k, o) => { (R.tl = R.tl || []).push(Object.assign({ k, l: Math.max(1, R.lap) }, o)); };
   function crossLine(R, c) {
     const tr = TRACKS[R.tr];
+    c.pv = null; let pvL = 0, pvS = 0;
     c.lap++; c.age++; c.tot = c.lapEnd; if (c.unlapping) { c.unlapping = false; c.lap++; }
     { const g = R.lg = R.lg || {}, a = g[c.id] = g[c.id] || []; while (a.length < c.lap - 1) a.push(null); a[c.lap - 1] = Math.round(c.tot * 10) / 10; if (["S", "M", "H"].includes(c.comp) && c.age > TYRE[c.comp].life / (tr.wear * S.regs.wear)) c.over = (c.over || 0) + 1; }
     if (c.lap > 0 && c.lt > 0 && c.lt < c.best) c.best = c.lt;
@@ -975,7 +991,7 @@ const F1 = (() => {
     }
     if (pitTo && R.laps - c.lap >= 1) {
       const crew = tm.staff.crew.skill + (fl(tm, "pit") - 1) * 0.8 + (tm.nat === tr.c ? 5 : 0) + moraleB(tm) * 4, stat = 1.9 + (100 - crew) * 0.025 + Math.abs(gauss()) * 0.25, err = rnd() < 0.003 ? ri(8, 15) : rnd() < 0.02 + Math.max(0, 100 - crew) * 0.0014 ? ri(2, 7) : 0;
-      const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err; extra += loss; tlog(R, "pit", { id: c.id, l: c.lap, to: pitTo, s: r1(loss), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }); pitIncident(R, c, tm, d, tr, crew);
+      const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err; extra += loss; pvL += loss - stat - err; pvS += stat + err; tlog(R, "pit", { id: c.id, l: c.lap, to: pitTo, s: r1(loss), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }); pitIncident(R, c, tm, d, tr, crew);
       if (c.sets && !setsLeft(c.sets, pitTo)) { const alt = (["I", "W"].includes(pitTo) ? ["I", "W"] : ["M", "H", "S"]).find(z => setsLeft(c.sets, z)); say(R, "{i:warn} " + d.name + "：" + TYRE[pitTo].n + "のセットが残っていない" + (alt ? " → " + TYRE[alt].n : ""), c.tm === S.my); if (alt) pitTo = alt; }
       const setAge = c.sets ? (takeSet(c.sets, pitTo) || 0) : 0;
       if (c.tm !== S.my && S.rivalStop !== false) { const ord = order(R), i = ord.indexOf(c); [ord[i - 1], ord[i + 1]].forEach((m, j) => { if (m && m.tm === S.my && !m.out && !m.fin && !m.pitReq && !m.cover && m.lap - m.lastPit > 3 && Math.abs(m.tot - c.tot) < 5 && R.laps - m.lap > 3) R.alerts.push({ k: "rivalpit", id: m.id, who: c.id, rel: j === 0 ? "後ろ" : "前" }); }); }
@@ -983,8 +999,8 @@ const F1 = (() => {
       if (c.plan.stops[c.stopsDone] && (c.lap >= c.plan.stops[c.stopsDone].lap - 6 || c.scPit)) c.stopsDone++; c.scPit = false;
       say(R, "{i:wrench} L" + c.lap + " " + d.name + " ピットイン → " + TYRE[pitTo].n + "（作業" + (stat + err).toFixed(1) + "秒" + (err ? "・作業ミス" : "") + "）", c.tm === S.my);
     }
-    if (c.sg && !R.sc && !R.vsc) { c.sg = false; extra += tr.pit * 0.9 + 10; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：10秒ストップ・ゴーを消化（ピットで10秒止まる）", c.tm === S.my); }
-    if (c.dt && !R.sc && !R.vsc) { c.dt = false; extra += tr.pit * 0.9; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：ドライブスルーペナルティを消化（ピットレーンを通る）", c.tm === S.my); }
+    if (c.sg && !R.sc && !R.vsc) { c.sg = false; extra += tr.pit * 0.9 + 10; pvL += tr.pit * 0.9; pvS += 10; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：10秒ストップ・ゴーを消化（ピットで10秒止まる）", c.tm === S.my); }
+    if (c.dt && !R.sc && !R.vsc) { c.dt = false; extra += tr.pit * 0.9; pvL += tr.pit * 0.9; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：ドライブスルーペナルティを消化（ピットレーンを通る）", c.tm === S.my); }
     // 大雨（立ち水）をインターで走る：アクアプレーニングでスピン・クラッシュ（実際は大雨区間の約33%で誰かが起こしている）。古いインター・雨が苦手なほど危ない
     if (c.comp === "I" && R.wet >= 0.75 && !R.sc && !R.vsc && c.lastPit !== c.lap && !(R.rs && R.rs.go && R.t < R.rs.go + 1)) { const mineA = c.tm === S.my, risk = AQ_K * (R.wet - 0.7) / 0.1 * (1 + c.age / 30) * (1.4 - d.wet / 100);
       if (rnd() < risk) { if (rnd() < 0.3) { c.out = true; c.why = "クラッシュ（アクアプレーニング）"; R.aqua = (R.aqua || 0) + 1; say(R, "{i:x} " + d.name + "：立ち水でアクアプレーニング、クラッシュしてリタイア", mineA); if (mineA) R.alerts.push({ k: "dnf", id: c.id }); if (!R.sc && !R.vsc) { startSC(R, "大雨の中の事故"); R.sc.rain = true; } return; }
@@ -1066,6 +1082,7 @@ const F1 = (() => {
       return;
     }
     c.qOff = R.sc ? extra : 0; c.lt = end - c.lapEnd; c.lapStart = c.lapEnd; c.lapEnd = end; if (stand) { c.lapStart = stand; c.lt = end - stand; }
+    if (pvL) c.pv = { d: c.lt, l: pvL, s: pvS };
     if (isLeader(R, c)) { leaderLap(R); if (scLead && !R.sc && R.rs && R.rs.lap === R.lap) { c.rsDone = R.rs.id; c.rsAt = c.lap; const dl = rsDelta(R, c, true); if (R.rs.go) c.lapStart = R.rs.go + ((R.rs.pos[c.id] || 1) - 1) * 0.25; c.lapEnd = c.lapStart + ltRace + dl; c.lt = c.lapEnd - c.lapStart; } }
   }
   const isLeader = (R, c) => R.cars.filter(x => !x.out).every(x => x === c || x.lap < c.lap || (x.lap === c.lap && x.tot > c.tot));
@@ -1159,7 +1176,7 @@ const F1 = (() => {
   // 前の車に対してアンダーカットが効くか・ピット後に何位で戻るか（今の時点の「何周目のどこにいるか」で比べる）
   function undercut(R, c) {
     if (!R.started || c.out || c.fin) return null;
-    const tr = TRACKS[R.tr], lapT = c.lt > 0 ? c.lt : tr.base, prog = o => o.lap + clamp((R.t - o.lapStart) / ((o.lapEnd - o.lapStart) || 1), 0, 1);
+    const tr = TRACKS[R.tr], lapT = c.lt > 0 ? cleanLt(c) : tr.base, prog = o => o.lap + lapFrac(R, o);
     const live = R.cars.filter(o => !o.out && !o.fin), byP = live.slice().sort((x, y) => prog(y) - prog(x)), i = byP.indexOf(c), a = byP[i - 1], nc = c.pitReq || nextComp(c);
     const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + 2.4, myP = prog(c) - loss / lapT, others = live.filter(o => o !== c);
     const aheadAfter = others.filter(o => prog(o) > myP).sort((x, y) => prog(x) - prog(y)), behindAfter = others.filter(o => prog(o) <= myP).sort((x, y) => prog(y) - prog(x));
@@ -2281,7 +2298,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { PIT_W, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2896,7 +2913,7 @@ function vRace() {
   guide(started ? "raceR" : "raceS");
 }
 // 今この瞬間の差（秒）：何周目のどこにいるかで比べる（線を越えた直後でも「+1周」にならない）
-function gapSec(R, a, b) { const p = o => o.lap + Math.max(0, Math.min(1, (R.t - o.lapStart) / ((o.lapEnd - o.lapStart) || 1))), lt = b.lt > 0 ? b.lt : (a.lt || 90); return Math.max(0, (p(a) - p(b)) * lt); }
+function gapSec(R, a, b) { const p = o => o.lap + F1.lapFrac(R, o), lt = b.lt > 0 ? F1.cleanLt(b) : (a.lt > 0 ? F1.cleanLt(a) : 90); return Math.max(0, (p(a) - p(b)) * lt); }
 const lapFmt = t => !t || t > 900 ? "-" : Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0");
 // 短い名前：名の頭1文字＋姓（同じ姓が2人いても見分けられる）。日本人名（空白区切り）は姓だけ
 const shortN = n => { n = String(n); if (n.includes(" ")) return n.split(" ")[0]; const p = n.split("・"); return p.length > 1 ? p[0][0] + "." + p[p.length - 1] : n; };
@@ -2920,11 +2937,11 @@ function weatherHtml(R, full) {
 function drawStrip() {
   const R = S().race, el = $("#strip"); if (!R || !el) return;
   if (!R.started) { el.innerHTML = ""; return; }
-  const ord = F1.order(R), lead = ord[0], gapTo = (a, b) => { const g = Math.abs(gapSec(R, a, b) || gapSec(R, b, a)); return g.toFixed(1); };
+  const ord = F1.liveOrder(R), lead = ord[0], gapTo = (a, b) => { const g = Math.abs(gapSec(R, a, b) || gapSec(R, b, a)); return g.toFixed(1); };
   el.innerHTML = `<div class="card" style="padding:8px 10px">${weatherHtml(R, false)}${R.cars.filter(c => c.tm === S().my).map(c => { const d = F1.drv(c.id), i = ord.indexOf(c), a = ord[i - 1], b = ord[i + 1];
     if (c.out) return `<div class="small muted">${esc(d.name)}：リタイア（${esc(c.why)}）</div>`;
     const cmp = o => { if (!o || o.out || !o.lt || !c.lt) return ""; const df = c.lt - o.lt; return ` <span class="${df < -0.05 ? "good" : df > 0.05 ? "bad" : "muted"}">${df > 0 ? "+" : ""}${df.toFixed(1)}</span>`; };
-    return `<div class="row small" style="padding:3px 0;border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap"><b style="min-width:30px">P${i + 1}</b><b>${esc(shortN(d.name))}</b>${penTag(c)}${ty(c.comp)}<span class="muted">${c.age}周</span>${c.drs ? '<span class="tag gold">DRS</span>' : ""}<span class="sp"></span><span>前周 <b>${lapFmt(c.lt)}</b></span>
+    return `<div class="row small" style="padding:3px 0;border-bottom:1px solid var(--line);gap:6px;flex-wrap:wrap"><b style="min-width:30px">P${i + 1}</b><b>${esc(shortN(d.name))}</b>${penTag(c)}${pitTag(R, c)}${ty(c.comp)}<span class="muted">${c.age}周</span>${c.drs ? '<span class="tag gold">DRS</span>' : ""}<span class="sp"></span><span>前周 <b>${lapFmt(c.lt)}</b></span>
       <div style="width:100%;display:flex;gap:10px;flex-wrap:wrap">${a && !a.out ? `<span>▲ ${esc(shortN(F1.drv(a.id).name))} ${gapTo(c, a)}秒 ${ty(a.comp)}${a.age}周・前周差${cmp(a)}</span>` : '<span class="muted">▲ トップ</span>'}${b && !b.out ? `<span>▼ ${esc(shortN(F1.drv(b.id).name))} ${gapTo(c, b)}秒 ${ty(b.comp)}${b.age}周・前周差${cmp(b)}</span>` : ""}</div></div>`; }).join("")}<div class="small muted" style="margin-top:3px">前周差：マイナス（緑）＝自分の方が速い</div></div>`;
 }
 // 予選の再生：セッションごとに約15秒（×4で速く）。ノックアウトの線の下は赤
@@ -3035,12 +3052,12 @@ function planAct(s) {
 }
 function drawTower() {
   const R = S().race, el = $("#tower"); if (!R || !el) return;
-  const ord = F1.order(R), lead = ord[0];
+  const ord = F1.liveOrder(R), lead = ord[0];
   const fast = Math.min(...ord.filter(c => !c.out && c.lt > 0 && c.lap > 0).map(c => c.lt));
   el.innerHTML = `<tr><th>#</th><th>ドライバー</th><th class="n">差</th><th class="n">前周</th><th>タイヤ</th><th class="n">P</th></tr>` + ord.map((c, i) => {
     const d = F1.drv(c.id), tm = F1.team(c.tm);
     const g = gapSec(R, lead, c), gap = c.out ? c.why : i === 0 ? "トップ" : g >= (lead.lt || 90) ? "+" + Math.floor(g / (lead.lt || 90)) + "周" : "+" + g.toFixed(1);
-    return `<tr class="${c.tm === S().my ? "me" : ""}"><td>${c.out ? "R" : i + 1}</td><td>${tbar(tm)}${esc(shortN(d.name))}${penTag(c)}</td><td class="n">${gap}${c.drs && !c.out ? ' <span class="small drs">DRS</span>' : ""}</td><td class="n small" style="${!c.out && c.lt === fast ? "color:#b04cff;font-weight:700" : ""}">${c.out || !c.lap ? "" : lapFmt(c.lt)}</td><td>${c.out ? "" : ty(c.comp) + ' <span class="small muted">' + c.age + "</span>"}</td><td class="n small">${c.pits}</td></tr>`;
+    return `<tr class="${c.tm === S().my ? "me" : ""}"><td>${c.out ? "R" : i + 1}</td><td>${tbar(tm)}${esc(shortN(d.name))}${penTag(c)}${pitTag(R, c)}</td><td class="n">${gap}${c.drs && !c.out ? ' <span class="small drs">DRS</span>' : ""}</td><td class="n small" style="${!c.out && c.lt === fast ? "color:#b04cff;font-weight:700" : ""}">${c.out || !c.lap ? "" : lapFmt(c.lt)}</td><td>${c.out ? "" : ty(c.comp) + ' <span class="small muted">' + c.age + "</span>"}</td><td class="n small">${c.pits}</td></tr>`;
   }).join("");
 }
 function drawFeed() { const R = S().race, el = $("#feed"); if (!R || !el) return; el.innerHTML = R.feed.slice(0, 40).map(f => `<div class="${f.mine ? "m" : ""}">${esc(f.t)}</div>`).join("") || '<div class="muted">スタートを待っています</div>'; }
@@ -3050,31 +3067,44 @@ const gridSide = c => ((c.grid - 1) & 1 ? 1 : -1);
 const gridSlotN = n => { const i = n - 1; return -((i >> 1) * 0.011 + (i & 1 ? 0.005 : 0) + 0.004); }, gridSideN = n => ((n - 1) & 1 ? 1 : -1);
 // スタート演出の進み（秒）：グリッドに並んで 0.8・ライト点灯 0.9 ずつ 5 つ・消灯までの間 U.seq.hold・消灯の表示 0.7（フォーメーションラップは 2026-11-05 に外した）
 const SEQ = { form: 0.8, light: 0.9, out: 0.7 };
+const pitTag = (R, c) => F1.pitPos(R, c) ? ' <span class="tag gold">PIT</span>' : "";
+// ピットレーン：開始線のすぐ後から1周の6%分、コースの横に並べる。広く空いている側に置く
+function pitLane(g, bw) {
+  if (g.lane) return g.lane; const N = 48, px = f => { const p = posAt(g, f); return [p[0] * bw, p[1] * bw / 1.6]; }, H = bw / 1.6;
+  const mkL = sd => { let a = []; for (let i = 0; i <= N; i++) { const t = i / N, f = t * F1.PIT_W, p = px(f), b = px(f - 0.006), c = px(f + 0.006), dx = c[0] - b[0], dy = c[1] - b[1], l = Math.hypot(dx, dy) || 1, r = Math.min(1, t / 0.14, (1 - t) / 0.14), o = 15 * r * r * (3 - 2 * r) * sd; a.push([p[0] - dy / l * o, p[1] + dx / l * o, -dy / l * sd, dx / l * sd]); }
+    for (let k = 0; k < 3; k++) a = a.map((p, i) => i && i < N ? [(a[i - 1][0] + 2 * p[0] + a[i + 1][0]) / 4, (a[i - 1][1] + 2 * p[1] + a[i + 1][1]) / 4, p[2], p[3]] : p); return a; };
+  const far = []; for (let f = F1.PIT_W + 0.03; f < 0.97; f += 0.004) far.push(px(f));
+  const room = a => Math.min(...a.slice(8, N - 7).map(p => Math.min(p[0] + 20, bw + 20 - p[0], p[1] + 20, H + 20 - p[1], ...far.map(q => Math.hypot(q[0] - p[0], q[1] - p[1])))));
+  const A = mkL(1), B = mkL(-1), ra = Math.min(60, room(A)), rb = Math.min(60, room(B)); return g.lane = { pts: ra >= rb ? A : B, room: Math.max(ra, rb) };
+}
 function drawTrack() {
   const R = S().race, cv = $("#trk"); if (!R || !cv) return;
   const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, m = 26, bw = Math.min(W - 2 * m, (H - 2 * m) * 1.6), X = p => W / 2 + (p[0] - 0.5) * bw, Y = p => H / 2 + (p[1] - 0.5) * bw / 1.6;
   const css = getComputedStyle(document.documentElement);
   ctx.fillStyle = css.getPropertyValue("--grass") || "#1f5f34"; ctx.fillRect(0, 0, W, H);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
-  ctx.beginPath(); geo.pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.closePath();
   const tk = n => css.getPropertyValue(n).trim(), kerb = tk("--kerb"), asph = tk("--asph"), kerbE = tk("--kerb-edge"), paint = tk("--paint");
+  const LN = pitLane(geo, bw).pts, lx = p => W / 2 - bw / 2 + p[0], ly = p => H / 2 - bw / 3.2 + p[1], laneAt = t => { const i = Math.min(LN.length - 2, Math.floor(t * (LN.length - 1))), k = t * (LN.length - 1) - i, a = LN[i], b = LN[i + 1]; return [0, 1, 2, 3].map(j => a[j] + (b[j] - a[j]) * k); };
+  ctx.beginPath(); LN.forEach((p, i) => i ? ctx.lineTo(lx(p), ly(p)) : ctx.moveTo(lx(p), ly(p))); ctx.strokeStyle = kerb; ctx.lineWidth = 8; ctx.stroke(); ctx.strokeStyle = asph; ctx.lineWidth = 5.5; ctx.stroke();
+  ctx.beginPath(); geo.pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.closePath();
   ctx.strokeStyle = kerb; ctx.lineWidth = 12; ctx.stroke(); ctx.strokeStyle = asph; ctx.lineWidth = 8.5; ctx.stroke();
   const bp = bridgePts(geo); if (bp) { ctx.beginPath(); bp.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.lineCap = "butt"; [[kerbE, 16], [kerb, 12], [asph, 8.5]].forEach(([c, w]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); }); ctx.lineCap = "round"; }
   const s0 = geo.pts[0], s1 = geo.pts[2], dx = X(s1) - X(s0), dy = Y(s1) - Y(s0), dl = Math.hypot(dx, dy) || 1, nx = -dy / dl * 9, ny = dx / dl * 9; ctx.strokeStyle = paint; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(s0) - nx, Y(s0) - ny); ctx.lineTo(X(s0) + nx, Y(s0) + ny); ctx.stroke();
   const started = !!R.started, live = R.cars.filter(c => !c.out), ord = F1.order(R);
   live.slice().reverse().forEach(c => {
     let f = 0;
-    let side = 0;
+    let side = 0, pit = null;
     if (!started) { f = gridSlot(c); side = gridSide(c) * 4; } else if (c.fin) f = 0.02 + ord.indexOf(c) * 0.002; else if (R.sc && R.sc.red && c.redTyre === R.sc.red && R.t < c.lapStart) f = -Math.min(0.12, (c.lapStart - R.redGo) / 0.6 * 0.005 + 0.004); else { const pr = Math.max(0, Math.min(0.999, (R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1)));
       const rsS = R.rs && R.rs.standing && R.rs.go;
       if (c.lap === 0 && !(R.rs && R.rs.standing)) { const g = gridSlot(c); f = g + (1 - g) * pr; side = gridSide(c) * 4 * Math.max(0, 1 - pr / 0.06); }
       else if (rsS && c.rsDone === R.rs.id && c.lap === c.rsAt) { const n = R.rs.pos[c.id] || 20, g = gridSlotN(n); if (R.t < c.lapStart) { f = g; side = gridSideN(n) * 4; } else { f = g + (1 - g) * pr; side = gridSideN(n) * 4 * Math.max(0, 1 - pr / 0.06); } }
       else if (c.redTyre && R.redGo && c.lapStart >= R.redGo - 0.01 && c.lapStart < R.redGo + 30 && ((R.sc && R.sc.red) || (rsS && c.rsDone !== R.rs.id))) { const rk = Math.round((c.lapStart - R.redGo) / 0.6), p0 = -Math.min(0.12, rk * 0.005 + 0.004), g = gridSlotN(rk + 1); f = p0 + (1 + g - p0) * pr; side = gridSideN(rk + 1) * 4 * Math.max(0, (pr - 0.9) / 0.1); }
-      else f = pr; }
+      else { f = F1.lapFrac(R, c); pit = F1.pitPos(R, c); } }
     const p0 = posAt(geo, f), tm = F1.team(c.tm), mine = c.tm === S().my;
     let p = p0; if (side) { const q1 = posAt(geo, f + 0.002), ddx = X(q1) - X(p0), ddy = Y(q1) - Y(p0), dl2 = Math.hypot(ddx, ddy) || 1; p = [p0[0] + (-ddy / dl2 * side) / bw, p0[1] + (ddx / dl2 * side) / (bw / 1.6)]; }
-    ctx.beginPath(); ctx.arc(X(p), Y(p), mine ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = tm.color; ctx.fill(); ctx.lineWidth = mine ? 3 : 1.5; ctx.strokeStyle = mine ? paint : tm.color2; ctx.stroke();
-    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText(n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0], X(p), Y(p) - 12); }
+    let cx = X(p), cy = Y(p); if (pit) { const q = laneAt(pit.u), o = pit.stop ? 6 : 0; cx = lx(q) + q[2] * o; cy = ly(q) + q[3] * o; }
+    ctx.beginPath(); ctx.arc(cx, cy, mine ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = tm.color; ctx.fill(); ctx.lineWidth = mine ? 3 : 1.5; ctx.strokeStyle = mine ? paint : tm.color2; ctx.stroke();
+    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText((n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0]) + (pit && pit.stop ? " 停止" + pit.s.toFixed(1) + "秒" : pit ? " PIT" : ""), cx, cy - 12); }
   });
   if (U.seq && !started) { const sq = U.seq, n = sq.t < SEQ.form ? 0 : Math.min(5, Math.floor((sq.t - SEQ.form) / SEQ.light) + 1), out = sq.t >= SEQ.form + 5 * SEQ.light + sq.hold;
     const bw = 5 * 34 + 20, bx = (W - bw) / 2, by = 10; ctx.fillStyle = "rgba(0,0,0,0.75)"; ctx.fillRect(bx, by, bw, 44);
