@@ -5817,7 +5817,9 @@ function pinchHit(p,i){
   mainArr.push(sub);
   G.board.tp[p]=Math.max(0,G.board.tp[p]-1);
   const outNames=outgoing.map(c=>dispName(c.name)).join("・");
-  pushLog(`${teamName(p)} 代打「${dispName(sub.name)}」${outNames?`（${outNames}と交代→オーダーデッキ）`:""}（TP-1 → ${G.board.tp[p]}）`);save();
+  const early=G.board.inning<2;   // 公式（Q163）：代打は2イニング目から。止めずに知らせる
+  if(early)toast("公式では代打は2イニング目から使えます（そのまま入れ替えました）");
+  pushLog(`${teamName(p)} 代打「${dispName(sub.name)}」${outNames?`（${outNames}と交代→オーダーデッキ）`:""}（TP-1 → ${G.board.tp[p]}）${early?"※公式は2イニング目から":""}`);save();
 }
 function mvBench(p,i,k,slot,tp){
   if(tp){
@@ -5937,7 +5939,11 @@ function doChange(){
   const na=b.half==="top"?"p1":"p2";
   returnAllToLineup(na);  // 守備側（=次の攻撃側）がメインエリアに出していた登板投手を登板投手の場所へ戻す
   if(b.outBase)b.outBase[outgoingAtk]=(G.zones[outgoingAtk].out||[]).length;   // 次に守備側になる（今まで攻撃側だった）チームのアウト基準
-  pushLog(`チェンジ → ${b.inning}回${b.half==="top"?"表":"裏"}`);save();
+  pushLog(`チェンジ → ${b.inning}回${b.half==="top"?"表":"裏"}`);
+  // 公式（Q43）：チェンジフェイズに手札が9枚以上なら、8枚になるようにレストエリアへ置く。札は動かさず知らせる
+  const over=["p1","p2"].filter(q=>((G.zones[q].hand||[]).length)>=9);
+  if(over.length)pushLog(`手札が9枚以上：${over.map(q=>teamName(q)+"（"+G.zones[q].hand.length+"枚）").join("・")} は8枚になるようレストへ（公式）`,true);
+  save();
 }
 /* ---------- タイブレーク ---------- */
 // 公式：3イニング終了時に同点なら1イニング追加。追加イニングは表も裏も同じ準備をする。
@@ -6022,6 +6028,8 @@ function scoreExtractedCard(p,c,partner){
   const destLabel=dest==="lineup"?`打順${c.homeSlot+1}番へ`:dest==="mound"?"登板投手へ":"メインエリアで待機（要手動移動）";
   pushLog(`${teamName(p)}: 「${c.name}」生還・${destLabel}（+1点 → ${G.board.score[p]}）`);
 }
+// 公式：得点されたとき、守備側は得点された分だけ山札から引く。札は動かさず、卓のログに残して両者に知らせる
+function scoreNotice(p,n){if(n>0)pushLog(`得点${n}：${teamName(p==="p1"?"p2":"p1")}は得点された分、山札から${n}枚引く（公式）`,true);}
 function scoreCardRaw(p,fromKey,i){
   // 単発の生還処理（進塁ボタン用）。save()は呼び出し側でまとめて行う想定
   const arr=G.zones[p][fromKey];const c=arr[i];if(!c)return;
@@ -6032,7 +6040,7 @@ function scoreCardRaw(p,fromKey,i){
 }
 function advanceRunner(p,fromKey,i){
   if(fromKey==="b3"){
-    scoreCardRaw(p,"b3",i);
+    scoreCardRaw(p,"b3",i);scoreNotice(p,1);
     sel=null;save();
   }else{
     const toKey=fromKey==="b1"?"b2":"b3";
@@ -6071,6 +6079,7 @@ function resolveOut(p){
 const HIT_LABEL={1:"安打",2:"二塁打",3:"三塁打",4:"本塁打"};
 function resolveHit(p,bases){
   if(!G.zones[p].main.length){toast("メインエリアに打者がいません");return;}
+  const score0=G.board.score[p]||0;
   const nextSlot=nextOrderSlot(p);  // 処理後に「次の打順」へ自動で進める（代打の打順引き継ぎを正確にするため）
   // 先に動かす対象を全部抜き出してから振り分ける。
   // 生還フォールバック先が「メインエリア」なので、打者のいたmainゾーンを later ループで
@@ -6106,6 +6115,7 @@ function resolveHit(p,bases){
   G.board.order[p]=nextSlot;
   if(G.dice[p])G.dice[p].consumed=true;  // 判定ハイライト消費済み（次の打者で使い回さない）
   pushLog(`${teamName(p)}: 打撃判定 → ${HIT_LABEL[bases]}！`,true);
+  scoreNotice(p,(G.board.score[p]||0)-score0);
   sel=null;save();
 }
 function lineZone(p){
