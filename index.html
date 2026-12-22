@@ -5810,6 +5810,7 @@ function pinchHit(p,i){
   const outgoingHome=outgoing.find(c=>!c.zone);
   sub.homeSlot=outgoingHome&&outgoingHome.homeSlot!=null?outgoingHome.homeSlot:G.board.order[p]-1;
   outgoing.forEach(c=>{c.down=false;delete c.reveal;G.zones[p].od.push(c);});
+  G.board.order[p]=sub.homeSlot+1;   // 打順の数字も代打の打順に合わせる（人が動かさなくてよい）
   mainArr.push(sub);
   G.board.tp[p]=Math.max(0,G.board.tp[p]-1);
   const outNames=outgoing.map(c=>dispName(c.name)).join("・");
@@ -6107,6 +6108,14 @@ function onCardClick(p,zk,slot,i,c,anchor){
   sel={p,zk,slot,i};closePop();render();
 }
 function arrOf(p,zk,slot){return zk==="lineup"?G.zones[p].lineup[slot??0]:G.zones[p][zk];}
+// 打順の数字（G.board.order）は、人が動かさなくても打者のカードの位置から決める：
+// 打者がメインエリアに入れば「その打順」、メインエリアから出れば「次の打順」。
+// （打撃結果ボタンを使わず手でカードを動かす人でも、数字がずれない。間違えて動かしても、次に打者が入った時点で正しくなる）
+function autoOrder(fp,fzk,tp,tzk,c){
+  if(!c||c.zone||c.tcard||c.role==="P"||c.homeSlot==null||!G.board.order)return;
+  if(tzk==="main"&&fzk!=="main")G.board.order[tp]=c.homeSlot+1;
+  else if(fzk==="main"&&tzk!=="main")G.board.order[fp]=(c.homeSlot+1)%9+1;
+}
 function moveCard(fp,fzk,fslot,fi,tp,tzk,tslot,forceDown){
   const from=arrOf(fp,fzk,fslot);if(!from)return;
   const [card]=from.splice(fi,1);if(!card)return;
@@ -6129,6 +6138,7 @@ function moveCard(fp,fzk,fslot,fi,tp,tzk,tslot,forceDown){
       put(partner);
     }
   }
+  autoOrder(fp,fzk,tp,tzk,card);
   // 移動先が非公開ゾーンならログにカード名を出さない。アウトエリアのように移動時に
   // 公開/非公開を選べるゾーンは forceDown（呼び出し側の明示指定）を優先する。
   const hidesName=forceDown!=null?forceDown:(tzk!=="od"&&!!DOWNZ[tzk]);
