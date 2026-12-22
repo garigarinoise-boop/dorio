@@ -10,6 +10,28 @@
 <meta name="theme-color" content="#15151e">
 <title>BOX, BOX（F1チーム代表）</title>
 <meta name="description" content="F1チームの代表として、レースの戦略・マシン開発・お金とドライバーのやりくりで頂点を目指す、スマホ向けのブラウザゲーム。">
+<!-- コースの形のデータ：https://github.com/bacinger/f1-circuits
+MIT License
+Copyright (c) 2019-2025 Tomislav Bacinger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <style>
 /* Hallmark · checked: 2026-11-03 · genre: modern-minimal (inferred) · shape: app screen
  * floor: 0 FAIL · fixed: 19, 26a, 26b, 27, 30a, 34, 39a, 48, 24b, F23, 3, 41 · structural: none
@@ -150,7 +172,7 @@ const F1 = (() => {
   const STAFF_L = "ヒギンズ ボッシ アリソン ステラ ウィートリー モンタニャ グリーン ボウラー フォーリー ホーナー ラッセル ブリーン メキエス ヴォウルズ バッサー".split(" ");
 
   // ---- 国：コード → [名前, 初めのF1熱] ----
-  const NATIONS = { aus: ["オーストラリア", 60], bhr: ["バーレーン", 45], chn: ["中国", 50], sau: ["サウジアラビア", 50], aut: ["オーストリア", 55], esp: ["スペイン", 60], mco: ["モナコ", 70], bel: ["ベルギー", 60], ita: ["イタリア", 80], usa: ["アメリカ", 62], gbr: ["イギリス", 85], jpn: ["日本", 65], qat: ["カタール", 42], bra: ["ブラジル", 68], sgp: ["シンガポール", 52], are: ["UAE", 45], nld: ["オランダ", 72], mex: ["メキシコ", 66], can: ["カナダ", 58], hun: ["ハンガリー", 50], aze: ["アゼルバイジャン", 38], kor: ["韓国", 35], ind: ["インド", 40], zaf: ["南アフリカ", 48], prt: ["ポルトガル", 45], deu: ["ドイツ", 52], fra: ["フランス", 50], arg: ["アルゼンチン", 55], tha: ["タイ", 40], fin: ["フィンランド", 55], dnk: ["デンマーク", 45], che: ["スイス", 40], nzl: ["ニュージーランド", 45], pol: ["ポーランド", 40], swe: ["スウェーデン", 40] };
+  const NATIONS = { aus: ["オーストラリア", 60], bhr: ["バーレーン", 45], chn: ["中国", 50], sau: ["サウジアラビア", 50], aut: ["オーストリア", 55], esp: ["スペイン", 60], mco: ["モナコ", 70], bel: ["ベルギー", 60], ita: ["イタリア", 80], usa: ["アメリカ", 62], gbr: ["イギリス", 85], jpn: ["日本", 65], qat: ["カタール", 42], bra: ["ブラジル", 68], sgp: ["シンガポール", 52], are: ["UAE", 45], nld: ["オランダ", 72], mex: ["メキシコ", 66], can: ["カナダ", 58], hun: ["ハンガリー", 50], aze: ["アゼルバイジャン", 38], kor: ["韓国", 35], ind: ["インド", 40], zaf: ["南アフリカ", 48], prt: ["ポルトガル", 45], deu: ["ドイツ", 52], fra: ["フランス", 50], arg: ["アルゼンチン", 55], tha: ["タイ", 40], fin: ["フィンランド", 55], dnk: ["デンマーク", 45], che: ["スイス", 40], nzl: ["ニュージーランド", 45], pol: ["ポーランド", 40], swe: ["スウェーデン", 40], mys: ["マレーシア", 42], tur: ["トルコ", 50] };
   // ドライバーの国籍の出やすさ（日本は1人だけなので別枠）
   const DNAT = { gbr: 6, deu: 4, fra: 4, ita: 4, nld: 3, esp: 3, fin: 2, aus: 3, bra: 3, mex: 2, can: 2, usa: 3, dnk: 1, che: 1, nzl: 2, arg: 2, pol: 1, swe: 1, chn: 1, tha: 1, mco: 1, aut: 1, bel: 2 };
   // ---- エンジン（PU）供給元 ----
@@ -177,21 +199,48 @@ const F1 = (() => {
   ];
 
   // ---- コース ----
-  // 国・開催月・高速コーナーの割合（残りは低速）・市街地・気温
-  const TRX = [["aus", 3, 0.45, 0, 22], ["bhr", 3, 0.35, 0, 28], ["chn", 4, 0.4, 0, 20], ["sau", 4, 0.7, 1, 27], ["aut", 6, 0.55, 0, 24], ["esp", 6, 0.5, 0, 28], ["mco", 5, 0.05, 1, 22], ["bel", 7, 0.75, 0, 18], ["ita", 9, 0.6, 0, 26], ["usa", 10, 0.5, 0, 26], ["gbr", 7, 0.8, 0, 19], ["jpn", 4, 0.7, 0, 18], ["qat", 11, 0.75, 0, 27], ["bra", 11, 0.45, 0, 25], ["sgp", 9, 0.15, 1, 31], ["are", 12, 0.4, 0, 27],
-    ["nld", 8, 0.6, 0, 19], ["mex", 10, 0.3, 0, 22], ["can", 6, 0.2, 0, 20], ["hun", 8, 0.3, 0, 30], ["aze", 9, 0.2, 1, 24], ["usa", 11, 0.3, 1, 12], ["deu", 7, 0.55, 0, 21], ["fra", 6, 0.6, 0, 27], ["zaf", 3, 0.55, 0, 24], ["prt", 4, 0.65, 0, 22], ["arg", 3, 0.45, 0, 25], ["ind", 10, 0.5, 0, 30], ["kor", 10, 0.3, 0, 18], ["tha", 3, 0.3, 1, 32]
-  ].map(x => ({ c: x[0], month: x[1], hs: x[2], street: !!x[3], temp: x[4] }));
+  // [もじり名, 国, 周回数, 全長km, 基準タイム, 直線, 抜きやすさ, 減り, ピットの損, SC, 雨, 燃料, 高速コーナー, 市街地, 気温, いちばん硬いタイヤ, 2026の日付, 2027の日付, 契約の終わり, 前の版の月]
+  // 並び（id）はセーブに入っているので、変えずに後ろへ足す
   const TRACKS = [
-    ["オーシャンベイ", 58, 82.5, 0.45, 0.55, 1.0, 21, 0.010, 0.15, 1.0], ["サンドデューン", 57, 92.0, 0.6, 0.7, 1.15, 23, 0.006, 0.02, 1.05], ["チェリーヒル", 53, 90.5, 0.4, 0.45, 1.05, 22, 0.008, 0.25, 0.95],
-    ["ハーバーシティ", 63, 96.0, 0.35, 0.25, 0.85, 19, 0.016, 0.15, 0.9], ["アルペンリンク", 71, 66.0, 0.55, 0.6, 1.1, 20, 0.007, 0.3, 0.95], ["ローズウッド", 66, 76.5, 0.5, 0.4, 0.95, 21, 0.009, 0.2, 1.0],
-    ["モナルカ市街地", 78, 72.5, 0.2, 0.1, 0.7, 20, 0.020, 0.15, 0.85], ["フォレストパーク", 52, 87.0, 0.45, 0.5, 1.2, 22, 0.008, 0.35, 1.0], ["ハイスピードオーバル", 53, 81.0, 0.85, 0.8, 0.9, 24, 0.005, 0.1, 1.15],
-    ["グランドキャニオン", 56, 95.5, 0.65, 0.65, 1.0, 22, 0.007, 0.05, 1.1], ["ミストレイク", 70, 78.0, 0.4, 0.5, 1.05, 21, 0.009, 0.4, 1.0], ["サクラ鈴原", 53, 91.5, 0.35, 0.35, 1.25, 22, 0.008, 0.3, 1.05],
-    ["デザートナイト", 50, 99.5, 0.6, 0.6, 1.05, 21, 0.012, 0.0, 1.05], ["バレーサーキット", 71, 71.0, 0.5, 0.65, 0.95, 21, 0.010, 0.3, 1.0], ["マリーナ夜市街地", 62, 98.0, 0.3, 0.2, 0.9, 22, 0.018, 0.1, 0.95], ["ファイナルベイ", 58, 85.5, 0.55, 0.6, 1.0, 22, 0.008, 0.05, 1.0],
-    // ここから下は今は開催していない国（契約で入れ替わる）
-    ["ノースダイク", 72, 71.5, 0.35, 0.2, 1.05, 21, 0.010, 0.3, 0.95], ["アルティプラーノ", 71, 77.5, 0.7, 0.55, 0.9, 22, 0.008, 0.15, 0.95], ["メープルアイランド", 70, 73.5, 0.7, 0.65, 0.9, 19, 0.020, 0.35, 1.1], ["ドナウリンク", 70, 77.5, 0.25, 0.2, 1.05, 20, 0.008, 0.25, 0.95], ["カスピ市街地", 51, 103.0, 0.85, 0.7, 0.8, 20, 0.020, 0.05, 1.05],
-    ["ネオンストリップ", 50, 93.0, 0.85, 0.7, 0.8, 20, 0.016, 0.0, 1.0], ["ラインラント", 60, 89.0, 0.5, 0.5, 1.0, 21, 0.009, 0.35, 1.0], ["プロヴァンス", 53, 92.0, 0.55, 0.45, 1.0, 21, 0.007, 0.2, 1.0], ["ケープ高原", 72, 74.0, 0.45, 0.4, 1.05, 21, 0.008, 0.1, 0.95], ["アルガルヴェ", 66, 80.0, 0.5, 0.45, 1.05, 21, 0.008, 0.1, 1.0],
-    ["パンパス", 72, 88.0, 0.45, 0.5, 1.0, 21, 0.008, 0.2, 1.0], ["ガンジス", 60, 86.0, 0.6, 0.55, 1.05, 21, 0.009, 0.05, 1.0], ["ハンガン", 55, 99.0, 0.6, 0.55, 0.95, 22, 0.010, 0.2, 1.0], ["チャオプラヤ市街地", 56, 95.0, 0.5, 0.45, 1.0, 21, 0.016, 0.4, 1.0]
-  ].map((t, i) => Object.assign({ id: i, name: t[0] + " GP", laps: t[1], base: t[2], pw: t[3], ovt: t[4], wear: 1 + (t[5] - 1) * 1.6, pit: t[6], sc: t[7], rain: t[8], fuel: t[9], seed: 1000 + i * 37 }, TRX[i]));
+    ["オーシャンベイ","aus",58,5.278,82.8,0.45,0.55,0.62,18.3,0.01,0.15,1,0.45,0,22,3,308,404,2037,3],
+    ["サンドデューン","bhr",57,5.412,96.9,0.6,0.7,1.7,21.4,0.006,0.02,1.05,0.35,0,28,1,412,314,2036,3],
+    ["チェリーヒル","chn",56,5.451,95.8,0.4,0.45,0.8,20.3,0.008,0.2,0.95,0.4,0,18,2,315,418,2030,4],
+    ["ハーバーシティ","sau",50,6.174,94.2,0.35,0.25,0.45,18,0.02,0.02,0.9,0.7,1,27,3,419,321,2030,4],
+    ["アルペンリンク","aut",71,4.326,70.9,0.55,0.6,0.84,18.9,0.007,0.3,0.95,0.55,0,24,3,628,711,2041,6],
+    ["ローズウッド","esp",66,4.657,80.5,0.5,0.4,1.58,20.8,0.009,0.12,1,0.5,0,28,1,614,614,2032,6],
+    ["モナルカ市街地","mco",78,3.337,74.4,0.2,0.1,0.4,16.5,0.006,0.15,0.85,0.05,1,22,4,607,606,2035,5],
+    ["フォレストパーク","bel",44,7.004,109.5,0.45,0.5,1.5,16.7,0.0095,0.35,1,0.75,0,18,2,719,725,2031,7],
+    ["ハイスピードオーバル","ita",53,5.793,84,0.85,0.8,0.67,23,0.005,0.1,1.15,0.6,0,26,3,906,905,2031,9],
+    ["グランドキャニオン","usa",56,5.513,98.5,0.65,0.65,0.65,18.4,0.007,0.05,1.1,0.5,0,26,2,1025,1024,2034,10],
+    ["ミストレイク","gbr",52,5.891,92.4,0.4,0.5,0.95,18.4,0.012,0.35,1,0.8,0,19,2,705,704,2034,7],
+    ["サクラ鈴原","jpn",53,5.807,92.8,0.35,0.35,1.54,20.3,0.008,0.3,1.05,0.7,0,18,1,329,411,2029,4],
+    ["デザートナイト","qat",57,5.419,85.6,0.6,0.6,1.7,25.4,0.0105,0,1.05,0.75,0,27,1,1129,1205,2032,11],
+    ["バレーサーキット","bra",71,4.309,73.2,0.5,0.65,0.67,19.4,0.01,0.35,1,0.45,0,25,2,1108,1107,2030,11],
+    ["マリーナ夜市街地","sgp",62,4.927,95.8,0.3,0.2,0.47,21.3,0.018,0.1,0.95,0.15,1,31,3,1011,1010,2028,9],
+    ["ファイナルベイ","are",58,5.281,88,0.55,0.6,0.65,20.3,0.008,0,1,0.4,0,27,3,1206,1212,2030,12],
+    ["ノースダイク","nld",72,4.259,74.6,0.35,0.2,0.53,16.7,0.01,0.3,0.95,0.6,0,19,2,823,823,2026,8],
+    ["アルティプラーノ","mex",71,4.304,79.9,0.7,0.55,0.4,20.4,0.008,0.15,0.95,0.3,0,22,2,1101,1031,2028,10],
+    ["メープルアイランド","can",70,4.361,74.7,0.7,0.65,0.42,17.4,0.02,0.35,1.1,0.2,0,20,4,524,523,2035,6],
+    ["ドナウリンク","hun",70,4.381,82.5,0.25,0.2,0.66,19,0.008,0.25,0.95,0.3,0,30,3,726,801,2032,8],
+    ["カスピ市街地","aze",51,6.003,105.8,0.85,0.7,0.4,19.3,0.02,0.05,1.05,0.2,1,24,4,926,926,2030,9],
+    ["ネオンストリップ","usa",50,6.201,96.6,0.85,0.7,0.79,20.7,0.016,0.02,1,0.3,1,12,3,1122,1121,2032,11],
+    ["ラインラント","deu",67,4.574,78.1,0.5,0.5,1,20,0.008,0.35,1,0.55,0,21,2,726,726,0,7],
+    ["プロヴァンス","fra",53,5.842,96.5,0.55,0.45,1,26,0.007,0.1,1,0.6,0,27,2,621,621,0,6],
+    ["ケープ高原","zaf",68,4.522,78.7,0.45,0.4,1.08,21,0.0085,0.1,0.95,0.55,0,24,2,315,315,0,3],
+    ["アルガルヴェ","prt",66,4.653,80.4,0.5,0.45,1.08,24.7,0.008,0.1,1,0.65,0,24,1,502,620,2028,4],
+    ["パンパス","arg",71,4.322,77.5,0.45,0.5,1,21,0.008,0.2,1,0.45,0,25,2,320,320,0,3],
+    ["ガンジス","ind",60,5.125,87.6,0.6,0.55,1.08,19,0.009,0.05,1,0.5,0,30,2,1028,1028,0,10],
+    ["ハンガン","kor",55,5.615,100.6,0.6,0.55,0.92,19,0.01,0.2,1,0.3,0,18,2,1006,1006,0,10],
+    ["チャオプラヤ","tha",67,4.554,82.5,0.5,0.45,1,21,0.01,0.3,1,0.3,0,32,2,322,322,0,3],
+    ["サンコースト","usa",57,5.412,92.6,0.65,0.55,0.44,17.1,0.012,0.15,1,0.35,0,29,3,503,502,2041,5],
+    ["カスティーリャ","esp",57,5.416,96.3,0.45,0.35,1,20.6,0.014,0.08,1,0.45,1,27,2,913,912,2035,9],
+    ["モンスーンヒル","mys",56,5.543,98.8,0.6,0.65,1.16,20,0.007,0.4,1.05,0.55,0,31,2,1004,1004,0,10],
+    ["ボスポラス","tur",58,5.338,88.6,0.55,0.6,1.16,19.6,0.008,0.2,1,0.6,0,20,2,1010,1003,2031,10],
+    ["サンテルノ","ita",63,4.909,80.4,0.45,0.2,0.74,25.5,0.012,0.15,1,0.45,0,21,3,517,517,0,5]
+  ].map((t, i) => ({ id: i, name: t[0] + " GP", c: t[1], laps: t[2], len: t[3], base: t[4], pw: t[5], ovt: t[6], wear: t[7], pit: t[8], sc: t[9], rain: t[10], fuel: t[11], hs: t[12], street: !!t[13], temp: t[14], win: t[15], d26: t[16], d27: t[17], end: t[18], day: t[19] * 100, month: t[19], m0: t[19], seed: 1000 + i * 37 }));
+  // 現実の開催表。2026年は開幕前に発表された24戦（バーレーン・サウジの中止とマレーシアでの代替は入れていない）
+  const CAL26 = [0, 2, 11, 1, 3, 30, 18, 6, 5, 4, 10, 7, 19, 16, 8, 31, 20, 14, 9, 17, 13, 21, 12, 15], CAL27 = [1, 3, 0, 11, 2, 30, 18, 6, 25, 10, 4, 7, 19, 8, 31, 20, 33, 14, 9, 17, 13, 21, 12, 15];
+  const SPR26 = [2, 30, 18, 10, 16, 14], SPR27 = [1, 0, 11, 6, 18, 10, 8, 13, 12, 15];
 
   const TYRE = { S: { n: "ソフト", off: -0.45, deg: 0.13, life: 11, col: "#e10600" }, M: { n: "ミディアム", off: 0, deg: 0.08, life: 26, col: "#ffd200" }, H: { n: "ハード", off: 0.3, deg: 0.05, life: 38, col: "#f2f2f2" }, I: { n: "インター", off: 0, deg: 0.04, life: 30, col: "#2bb24c" }, W: { n: "ウェット", off: 0, deg: 0.03, life: 35, col: "#1f6fe0" } };
   // ペース：t＝タイム差、w＝タイヤの減り、f＝燃料の使い方
@@ -316,7 +365,7 @@ const F1 = (() => {
     for (let k = 0; k < 22; k++) S.f2.drivers.push(newF2Driver(ri(17, 21)).id);
     // ほかのチームのジュニア（強いチームほど持っている）
     S.teams.forEach((tm, i) => { S.academy[tm.id] = []; const n = i < 4 ? 2 : i < 8 ? 1 : 0; for (let k = 0; k < n; k++) { const pool = S.f2.drivers.filter(id => !Object.values(S.academy).some(a => a.includes(id))); const best = pool.map(drv).sort((a, b) => b.pot - a.pot)[k * 2 + ri(0, 2)]; if (best) S.academy[tm.id].push(best.id); } });
-    S.nRaces = 24; S.calendar = sortCal(TRACKS.slice(0, 24).map(t => t.id)); S.gp = {}; S.calendar.forEach(id => S.gp[id] = { left: ri(1, 5) });
+    S.nRaces = 24; S.y0 = 1; setDates(0); S.calendar = sortCal(CAL26); S.gp = {}; S.calendar.forEach(id => S.gp[id] = { left: gpLeft(id, 2026) });
     S.nextReg = { season: 3, type: "aero" }; S.nameV = 2; S.gtV = 1; if (NT) S.nt = ntMark(NT); if (grid) S.gridT = NT.title;
     return S;
   }
@@ -324,18 +373,25 @@ const F1 = (() => {
   // レース数に合わせてカレンダーを増減（増やすときはF1熱の高い国から、減らすときは熱の低い国から。自分の国のGPは残す）
   const RACE_OPTS = [16, 20, 24];
   const perRace = () => 16 / Math.max(1, S.calendar.length);
-  const calRange = () => { const t = S.nRaces || 24; return [Math.max(12, t - 3), Math.min(25, t + 2)]; };
-  function fitCal(nArg) {
+  const calRange = () => { const t = S.nRaces || 24; return [Math.max(12, t - 3), S.y0 ? Math.min(24, t + 2) : Math.min(25, t + 2)]; };
+  function fitCal(nArg, quiet) {
     const n = nArg || S.nRaces || 24, N = S.nations || {}, fev = c => N[c] ? N[c].fever : 50, my = S.my != null ? S.teams.find(x => x.id === S.my) : null, added = [], cut = [];
     while (S.calendar.length < n) { const host = new Set(S.calendar.map(id => TRACKS[id].c)), c = TRACKS.filter(t => !S.calendar.includes(t.id)).map(t => ({ t, sc: fev(t.c) + gauss() * 6 + (host.has(t.c) ? -15 : 0) })).sort((a, b) => b.sc - a.sc)[0]; if (!c) break; S.calendar.push(c.t.id); S.gp[c.t.id] = { left: ri(3, 5), isNew: true }; added.push(c.t.name); }
     while (S.calendar.length > n) { const low = S.calendar.slice().sort((a, b) => ((my && TRACKS[a].c === my.nat) - (my && TRACKS[b].c === my.nat)) || fev(TRACKS[a].c) - fev(TRACKS[b].c))[0]; S.calendar = S.calendar.filter(x => x !== low); delete S.gp[low]; cut.push(TRACKS[low].name); }
     S.calendar = sortCal(S.calendar);
+    if (quiet) return { added, cut };
     if (added.length) news("全" + n + "戦に。新たに " + added.join("・") + " を開催"); if (cut.length) news("全" + n + "戦に。" + cut.join("・") + " は開催なし");
     return { added, cut };
   }
   // シーズンの前（オフ中か、第1戦の前）ならすぐ反映。シーズン中なら来季から
   function setRaces(n) { if (!RACE_OPTS.includes(n)) return { ok: false, msg: "選べません" }; S.nRaces = n; const now = S.phase === "off" || (S.round === 0 && !S.race); if (now) fitCal(); save(); return { ok: true, msg: now ? "今季は全" + n + "戦にしました。来季からは契約しだいで増減します" : "目安を" + n + "戦にしました。来季から契約しだいでそこへ寄っていきます" }; }
-  const sortCal = ids => ids.slice().sort((a, b) => TRACKS[a].month - TRACKS[b].month || a - b);
+  const realY = nx => S && S.y0 ? 2026 + S.season - S.y0 + (nx || 0) : 0;
+  function setDates(nx) { const y = realY(nx); TRACKS.forEach(t => { t.day = y ? (y <= 2026 ? t.d26 : t.d27) : t.m0 * 100; t.month = Math.floor(t.day / 100); }); }
+  const sortCal = ids => ids.slice().sort((a, b) => TRACKS[a].day - TRACKS[b].day || a - b);
+  // 契約の残り年数。y＝次に走る年
+  const gpLeft = (id, y) => TRACKS[id].end >= y ? TRACKS[id].end - y + 1 : ri(2, 5);
+  // スパとバルセロナは 2028〜2032 年に1年ごとの交代
+  const ROT_A = 7, ROT_B = 5, rotNow = y => y >= 2028 && y <= 2032 ? (y % 2 ? ROT_A : ROT_B) : null;
   // ---- マシン：空力（ダウンフォース・ストレートの伸び）・シャシー（低速・高速コーナー・タイヤへの優しさ）・信頼性。空力とシャシーはスペック（パーツの版）を選んで使う ----
   const AERO_K = ["df", "drag"], CHAS_K = ["low", "high", "tyre"];
   function newSpec(part, vals, label) { const sp = { id: uid++, label, known: true, e: {} }; (part === "aero" ? AERO_K : CHAS_K).forEach(k => { sp[k] = clamp(Math.round(vals[k]), 45, 99); sp.e[k] = sp[k]; }); return sp; }
@@ -430,6 +486,8 @@ const F1 = (() => {
   function startSeason() { if (S.testDone !== S.season && S.my != null && me().drivers.length >= 2) runTest(null); /* テストを走らずに開幕したら、おすすめの振り分けで走る */ const tm = me(); if (tm.drivers.length < 2 || tm.drivers.some(id => drv(id).expiring)) return { ok: false, msg: "ドライバーが決まっていません" }; if (pu(tm.pu).gone) return { ok: false, msg: "PU を選んでくれ（" + pu(tm.pu).name + " は撤退した）" }; if (S.worksOffer || S.buyOffer) return { ok: false, msg: "打診に答えてくれ" }; backup("第" + S.season + "シーズン 開幕直前（オフの準備のあと）"); S.off = null; S.phase = "season"; pickSprints(); S.ncBonus = 0; initBonds(); setATR(true); news("{i:swirl} ATR（風洞・CFD の枠）：今季前半は " + atrPct(tm) + "%（昨季のコンストラクターズ順位で決まる。1位70%〜最下位115%。空力の開発の伸びにそのまま、シャシーには半分かかる）"); rollAbs(true); msLaunch(); save(); return { ok: true }; }
   function migrate() {
     if (!S.nations) initWorld();
+    for (const k in NATIONS) if (!S.nations[k]) S.nations[k] = { fever: NATIONS[k][1], hist: [] };
+    setDates(0);
     if (!S.recV) recMig();
     if (!S.bond && S.my != null) initBonds(); if (!S.sprints) { S.sprints = []; S.sres = []; if (S.my != null && S.phase === "season") news("{i:mail} 来季から「スプリント週末」が始まる（10戦・土曜に短いレース、上位8台に8〜1点）"); }
     if (!S.statV) { S.statV = 1; if (!EQV) { Object.values(S.drivers).forEach(d => { if (d.sub) return; const h = strH(d.name) + d.id * 131; initStats(d, s => hg(h, s)); }); if (S.my != null && S.teams) news("{i:mail} ドライバーの能力が22項目＋隠れた能力2つに細かくなった（今までの能力が元。チーム → ドライバーの「能力の内訳」で見られる）"); } }
@@ -532,10 +590,10 @@ const F1 = (() => {
   const ALLOC = { S: 8, M: 3, H: 2, I: 5, W: 2 }, FP_USED = { S: 2, M: 1 }, FP_LAPS = 5;
   const SPR_ALLOC = { S: 6, M: 4, H: 2, I: 5, W: 2 }, SPR_PTS = [8, 7, 6, 5, 4, 3, 2, 1];
   const sprWk = () => !EQV && !!(S.sprints && S.sprints.includes(S.calendar[S.round])), sprDone = () => !!(wkNow() && S.wk.spr), sprDue = () => sprWk() && !sprDone();
-  const sprLaps = tr => Math.ceil(tr.laps * 100 / 305);
+  const sprLaps = tr => Math.ceil(100 / tr.len);
   function pickSprints() { S.sres = []; S.lastSp = null; if (EQV) { S.sprints = []; return; } const L = S.calendar.length, n = Math.round((S.season <= 1 ? 6 : 10) * L / 24), sd = (S.seed || 0) + S.season * 7919;
     const h = id => { let x = (sd + id * 104729 + 12345) >>> 0; x = Math.imul(x ^ (x >>> 15), 2246822519) >>> 0; x = Math.imul(x ^ (x >>> 13), 3266489917) >>> 0; return (x ^ (x >>> 16)) >>> 0; };
-    const ids = S.calendar.slice().sort((a, b) => h(a) - h(b)), out = []; if (S.season > 1) out.push(S.calendar[0], S.calendar[L - 1]);
+    const ids = S.calendar.slice().sort((a, b) => h(a) - h(b)), out = [], ry = realY(0); if (ry === 2026 || ry === 2027) (ry === 2026 ? SPR26 : SPR27).forEach(id => { if (S.calendar.includes(id) && out.length < n) out.push(id); }); else if (S.season > 1) out.push(S.calendar[0], S.calendar[L - 1]);
     const tight = id => { const i = S.calendar.indexOf(id), on = k => out.includes(S.calendar[k]); return on(i - 1) && on(i - 2) || on(i + 1) && on(i + 2) || on(i - 1) && on(i + 1); };
     ids.forEach(id => { if (out.length < n && !out.includes(id) && !tight(id)) out.push(id); }); ids.forEach(id => { if (out.length < n && !out.includes(id)) out.push(id); });
     S.sprints = S.calendar.filter(id => out.includes(id)); news("{i:flag} 今季のスプリント週末は " + n + " 戦（" + S.sprints.map(id => TRACKS[id].name).join("・") + "）"); }
@@ -675,7 +733,7 @@ const F1 = (() => {
   function track() { const t = TRACKS[S.calendar[S.round]]; if (t) applyTyreWin(t); return t; }
   // ---- コースごとのタイヤ指名 ----
   const TY0 = { S: Object.assign({}, TYRE.S), M: Object.assign({}, TYRE.M), H: Object.assign({}, TYRE.H) };
-  const tyreWin = tr => !tr ? 2 : tr.wear <= 0.7 ? 4 : tr.wear <= 0.9 ? 3 : tr.wear <= 1.1 ? 2 : 1; // いちばん硬いのが C(何)か
+  const tyreWin = tr => !tr ? 2 : tr.win; // いちばん硬いのが C(何)か
   const WIN_N = { 1: "硬め（差が小さく減りにくい）", 2: "標準", 3: "柔らかめ（差が大きく減りやすい）", 4: "いちばん柔らかい（差が大きく減りやすい）" };
   let tyWinNow = 0;
   function applyTyreWin(tr) { const w = tyreWin(tr); if (w === tyWinNow) return; tyWinNow = w; const s = w - 2;
@@ -2106,7 +2164,15 @@ const F1 = (() => {
     // スポンサー：チームの国の熱が高いと集まりやすい
     S.teams.forEach(tm => { tm.sponsor = clamp(Math.round(tm.sponsor + (feverF(tm.nat) - 1) * 6), 30, 140); });
     // 契約：切れたGPは熱しだいで更新。更新されなければ、熱の高い国が新しく入る
-    const changes = [], tgt = S.nRaces || 24, [lo, hi] = calRange(), n0 = S.calendar.length, gone = [];
+    const changes = [], tgt = S.nRaces || 24, n0 = S.calendar.length, gone = [];
+    // 2027年へ：現実の開催表に切り替える（前からのセーブもここで合流する）
+    const y1 = S.y0 ? realY(1) : 2027; if (!S.y0) S.y0 = S.season;
+    if (y1 === 2027) { const was = S.calendar.slice(); S.calendar = CAL27.slice(); setDates(1); S.gp = {}; S.calendar.forEach(id => S.gp[id] = { left: gpLeft(id, 2027), isNew: !was.includes(id) }); if (tgt !== 24) fitCal(tgt, 1);
+      was.filter(id => !S.calendar.includes(id)).forEach(id => { changes.push({ out: TRACKS[id].name, outC: TRACKS[id].c }); news(TRACKS[id].name + "（" + natName(TRACKS[id].c) + "）は来季の開催なし"); });
+      S.calendar.filter(id => !was.includes(id)).forEach(id => { changes.push({ inn: TRACKS[id].name, innC: TRACKS[id].c }); news(TRACKS[id].name + "（" + natName(TRACKS[id].c) + "）が新たに開催"); });
+      if (S.calendar.length !== n0) news("来季は全" + S.calendar.length + "戦（今季は" + n0 + "戦）"); rec.nCal = [n0, S.calendar.length]; rec.calChange = changes; return; }
+    setDates(1); const [lo, hi] = calRange(), rot = rotNow(y1);
+    if (rot != null) { const off = rot === ROT_A ? ROT_B : ROT_A; if (S.calendar.includes(off) && !S.calendar.includes(rot)) { S.calendar = S.calendar.filter(x => x !== off); delete S.gp[off]; gone.push(off); S.calendar.push(rot); S.gp[rot] = { left: 2, isNew: true }; changes.push({ out: TRACKS[off].name, outC: TRACKS[off].c }, { inn: TRACKS[rot].name, innC: TRACKS[rot].c }); news(TRACKS[off].name + " と " + TRACKS[rot].name + " は1年ごとの交代。来季は " + TRACKS[rot].name); } else gone.push(off); }
     S.calendar.slice().forEach(id => { const g = S.gp[id] || (S.gp[id] = { left: 2 }); g.left--; if (g.left > 0) return; const c = TRACKS[id].c, f = N[c].fever;
       if (gone.length < 3 && S.calendar.length > lo && f < 58 && rnd() > (f - 25) / 45) { S.calendar = S.calendar.filter(x => x !== id); delete S.gp[id]; gone.push(id); changes.push({ out: TRACKS[id].name, outC: c }); news(TRACKS[id].name + "（" + natName(c) + "）は契約が更新されず開催終了"); return; }
       g.left = ri(2, 5); g.isNew = false; news(TRACKS[id].name + " が " + g.left + " 年の契約を更新"); });
@@ -2167,7 +2233,7 @@ const F1 = (() => {
   }
   // ---- 名前の表 ----
   const NKEY = KEY + "_names";
-  const NB = { team: TEAM0.map(t => [t.n, t.s]), pu: PU0.map(p => p.name), leg: LEGENDS.map(x => x[0]), pn: PU_NEW.slice(), by: JSON.parse(JSON.stringify(BUYERS)) };
+  const NB = { team: TEAM0.map(t => [t.n, t.s]), pu: PU0.map(p => p.name), leg: LEGENDS.map(x => x[0]), trk: TRACKS.map(t => t.name), pn: PU_NEW.slice(), by: JSON.parse(JSON.stringify(BUYERS)) };
   let NT = null;
   const okName = x => typeof x === "string" && x.length > 0 && x.length <= 30 && !/[<>&"'`{}\\⟦⟧]/.test(x);
   // 表の確認。だめなら理由を返す
@@ -2193,7 +2259,7 @@ const F1 = (() => {
   function ntSync(d) { const cur = NT ? ntMark(NT) : null; if (JSON.stringify(d.nt || null) === JSON.stringify(cur)) return d; const old = d.nt; delete d.nt; if (old && old.p && old.s) d = ntSwap(d, old, true); if (cur) { d = ntSwap(d, cur, false); d.nt = cur; } return d; }
   // 表を定数（新しく始めるとき・新人・参入メーカー・買い手）にも当てる
   function ntConst() { const w = NT && NT.words || {}, tt = NT && NT.teams || {}, gr = {}; (NT && NT.grid || []).forEach(g => gr[g.a] = g.n); const f = x => gr[x] || w[x] || x;
-    TEAM0.forEach((t, i) => { const r = tt[NB.team[i][0]]; t.n = r ? r[0] : NB.team[i][0]; t.s = r ? r[1] : NB.team[i][1]; }); PU0.forEach((p, i) => p.name = f(NB.pu[i])); LEGENDS.forEach((x, i) => x[0] = f(NB.leg[i])); NB.pn.forEach((x, i) => PU_NEW[i] = f(x)); Object.keys(NB.by).forEach(k => BUYERS[k].names = NB.by[k].names.map(f)); }
+    TEAM0.forEach((t, i) => { const r = tt[NB.team[i][0]]; t.n = r ? r[0] : NB.team[i][0]; t.s = r ? r[1] : NB.team[i][1]; }); PU0.forEach((p, i) => p.name = f(NB.pu[i])); TRACKS.forEach((t, i) => { t.name = f(NB.trk[i]); t.real = t.name !== NB.trk[i]; }); LEGENDS.forEach((x, i) => x[0] = f(NB.leg[i])); NB.pn.forEach((x, i) => PU_NEW[i] = f(x)); Object.keys(NB.by).forEach(k => BUYERS[k].names = NB.by[k].names.map(f)); }
   // 表を入れる（null で外す）。全部の枠のセーブに当てる
   function setNames(txt) {
     let t = null; if (txt != null) { try { t = JSON.parse(txt); } catch (er) { return { ok: false, msg: "読み取れませんでした。表の文字を最初から最後まで貼ってくれ" }; } const bad = checkNames(t); if (bad) return { ok: false, msg: bad }; if (!ls.set(NKEY, JSON.stringify(t))) return { ok: false, msg: "保存できませんでした" }; } else ls.del(NKEY);
@@ -2215,7 +2281,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2616,12 +2682,12 @@ function gpCard(tr, round) {
   const home = []; if (t.nat === tr.c) home.push("ホームGP：チーム全体に気合い（ピット作業も速い）"); if (t.fac === tr.c) home.push("工場が近い：届く予定の新パーツが1戦早く間に合う");
   t.drivers.forEach(id => { const d = F1.drv(id); if (d.nat === tr.c) home.push(`地元ドライバー ${esc(d.name)}：大声援で速くなる${d.calm < 50 ? "（冷静さが低いので重圧でミスも増える）" : ""}`); });
   return `<div class="row"><h3 class="sp">第${round + 1}戦　${esc(tr.name)}</h3>${nb(tr.c)}</div>
-    <div class="gp">${trackSvg(tr)}<div class="small">${esc(F1.natName(tr.c))}・${tr.month}月（${seasonOf(tr.month, tr.c)}）・気温 約${tr.temp}℃<br>${tr.street ? "市街地コース" : "常設サーキット"}${SHAPES[tr.id] && SHAPES[tr.id].real ? "（モデル：" + esc(SHAPES[tr.id].real) + "）" : ""}・${g.isNew ? "<b>新規開催</b>" : "契約 あと" + (g.left || "?") + "年"}<br>${esc(F1.natName(tr.c))}のF1熱 ${rk(fv)}</div></div>
+    <div class="gp">${trackSvg(tr)}<div class="small">${esc(F1.natName(tr.c))}・${tr.month}月（${seasonOf(tr.month, tr.c)}）・気温 約${tr.temp}℃<br>${tr.street ? "市街地コース" : "常設サーキット"}${REAL[tr.id] && !tr.real ? "（モデル：" + esc(REAL[tr.id]) + "）" : ""}・1周 ${tr.len.toFixed(3)}km${SHP[tr.id] ? "" : "（形はおおよそ）"}・${g.isNew ? "<b>新規開催</b>" : "契約 あと" + (g.left || "?") + "年"}<br>${esc(F1.natName(tr.c))}のF1熱 ${rk(fv)}</div></div>
     <div style="margin-top:6px">${trackFeat(tr)}</div>${home.map(x => `<div class="small"><span class="tag gold">ホーム</span>${x}</div>`).join("")}${trackInfo(tr)}`;
 }
 function trackInfo(tr) {
   const lv = (v, a) => a[v < 0.35 ? 0 : v < 0.65 ? 1 : 2];
-  return `<div class="small muted">${tr.laps}周・ピットロス約${tr.pit}秒・${lv(tr.pw, ["曲がりの多いコース", "バランス型", "直線の長いコース"])}・抜きやすさ ${lv(tr.ovt, ["低", "中", "高"])}（今週のタイヤ：${(v => "ハード " + v.H + "・ミディアム " + v.M + "・ソフト " + v.S + "＝" + v.n)(F1.tyreWinView(tr))}。抜くには1周あたり約${F1.passNeed(tr)}秒速さが要る。差が大きいほど抜けやすく、ふつうのコースなら2秒/周速ければほぼ確実。残り5〜3周は前の車のブロックで約+0.6秒、残り2周と最終周は約+0.45秒（守る側のバトルで0.6〜1.35倍）。最終周は攻める側が思い切って仕掛ける・DRSゾーン${F1.drsZones(tr)}か所で約${F1.drsGain(tr)}秒楽になる）・1秒以内のスリップで約${(0.25*tr.pw+0.05).toFixed(1)}秒楽、1.2秒以内は乱気流でコーナー約${(0.3*(1-tr.pw)).toFixed(1)}秒遅れてタイヤも少し減る・タイヤの減り ${tr.wear * S().regs.wear < 0.9 ? "少" : tr.wear * S().regs.wear < 1.1 ? "中" : "多"}・燃料 ${tr.fuel >= 1.08 ? "厳しい" : "普通"}・雨の確率 ${Math.round(tr.rain * 100)}%</div>`;
+  return `<div class="small muted">${tr.laps}周・ピットロス約${(tr.pit + 2.4).toFixed(0)}秒・${lv(tr.pw, ["曲がりの多いコース", "バランス型", "直線の長いコース"])}・抜きやすさ ${lv(tr.ovt, ["低", "中", "高"])}（今週のタイヤ：${(v => "ハード " + v.H + "・ミディアム " + v.M + "・ソフト " + v.S + "＝" + v.n)(F1.tyreWinView(tr))}。抜くには1周あたり約${F1.passNeed(tr)}秒速さが要る。差が大きいほど抜けやすく、ふつうのコースなら2秒/周速ければほぼ確実。残り5〜3周は前の車のブロックで約+0.6秒、残り2周と最終周は約+0.45秒（守る側のバトルで0.6〜1.35倍）。最終周は攻める側が思い切って仕掛ける・DRSゾーン${F1.drsZones(tr)}か所で約${F1.drsGain(tr)}秒楽になる）・1秒以内のスリップで約${(0.25*tr.pw+0.05).toFixed(1)}秒楽、1.2秒以内は乱気流でコーナー約${(0.3*(1-tr.pw)).toFixed(1)}秒遅れてタイヤも少し減る・タイヤの減り ${tr.wear * S().regs.wear < 0.9 ? "少" : tr.wear * S().regs.wear < 1.1 ? "中" : "多"}・燃料 ${tr.fuel >= 1.08 ? "厳しい" : "普通"}・雨の確率 ${Math.round(tr.rain * 100)}%</div>`;
 }
 function regCard() {
   const s = S(), r = s.regs, nx = s.nextReg, RT = F1.REG_TYPES;
@@ -2718,41 +2784,67 @@ function resRow(r) { const d = F1.drv(r.id), tm = F1.team(r.tm); return `<tr cla
 /* ---------- レース ---------- */
 let geo = null;
 // 手で形を決めたコース：pts＝角の点（y は下向き）、start＝この番号の点から次の点までの直線の真ん中がスタート
-const SHAPES = {
-  // 実在のサーキットに寄せた形（だいたい）
-  0: { start: 0, real: "アルバートパーク", pts: [[0.3, 0.85], [0.62, 0.88], [0.68, 0.82], [0.72, 0.86], [0.8, 0.8], [0.88, 0.55], [0.92, 0.4], [0.85, 0.18], [0.74, 0.12], [0.7, 0.16], [0.64, 0.1], [0.4, 0.14], [0.3, 0.2], [0.22, 0.16], [0.1, 0.4], [0.08, 0.55], [0.14, 0.68], [0.2, 0.66], [0.22, 0.8]] },
-  1: { start: 0, real: "バーレーン", pts: [[0.15, 0.82], [0.75, 0.84], [0.86, 0.86], [0.84, 0.74], [0.78, 0.7], [0.8, 0.6], [0.92, 0.4], [0.88, 0.28], [0.72, 0.3], [0.66, 0.22], [0.58, 0.26], [0.5, 0.18], [0.46, 0.28], [0.4, 0.4], [0.3, 0.38], [0.26, 0.46], [0.1, 0.36], [0.06, 0.5], [0.08, 0.62], [0.06, 0.74], [0.1, 0.82]] },
-  2: { start: 0, real: "上海", pts: [[0.12, 0.8], [0.12, 0.3], [0.12, 0.16], [0.22, 0.07], [0.32, 0.14], [0.28, 0.24], [0.2, 0.22], [0.3, 0.34], [0.4, 0.28], [0.5, 0.1], [0.58, 0.14], [0.62, 0.3], [0.56, 0.4], [0.66, 0.46], [0.6, 0.54], [0.7, 0.6], [0.8, 0.52], [0.92, 0.58], [0.94, 0.74], [0.86, 0.82], [0.24, 0.92], [0.14, 0.94], [0.1, 0.86]] },
-  3: { start: 0, real: "ジッダ", pts: [[0.12, 0.6], [0.24, 0.62], [0.28, 0.66], [0.32, 0.6], [0.42, 0.64], [0.5, 0.58], [0.58, 0.64], [0.66, 0.58], [0.74, 0.62], [0.9, 0.6], [0.96, 0.48], [0.9, 0.38], [0.8, 0.42], [0.7, 0.36], [0.58, 0.4], [0.46, 0.34], [0.34, 0.38], [0.2, 0.34], [0.06, 0.36], [0.04, 0.48], [0.08, 0.56]] },
-  4: { start: 0, real: "レッドブル・リンク", pts: [[0.2, 0.8], [0.45, 0.86], [0.56, 0.86], [0.58, 0.76], [0.94, 0.18], [0.98, 0.1], [0.9, 0.1], [0.5, 0.4], [0.44, 0.46], [0.4, 0.4], [0.3, 0.3], [0.18, 0.34], [0.08, 0.46], [0.06, 0.64], [0.12, 0.76]] },
-  5: { start: 0, real: "バルセロナ", pts: [[0.2, 0.86], [0.7, 0.86], [0.8, 0.84], [0.84, 0.76], [0.78, 0.7], [0.9, 0.58], [0.88, 0.44], [0.78, 0.42], [0.72, 0.52], [0.64, 0.48], [0.58, 0.34], [0.66, 0.26], [0.6, 0.12], [0.3, 0.1], [0.22, 0.16], [0.3, 0.22], [0.42, 0.32], [0.34, 0.42], [0.2, 0.46], [0.12, 0.6], [0.1, 0.76], [0.14, 0.84]] },
-  7: { start: 0, real: "スパ", pts: [[0.18, 0.52], [0.12, 0.24], [0.1, 0.14], [0.16, 0.14], [0.22, 0.36], [0.26, 0.3], [0.62, 0.1], [0.68, 0.08], [0.72, 0.12], [0.76, 0.08], [0.86, 0.16], [0.84, 0.28], [0.94, 0.48], [0.88, 0.62], [0.78, 0.6], [0.72, 0.68], [0.7, 0.86], [0.45, 0.8], [0.3, 0.66], [0.24, 0.62], [0.22, 0.56], [0.18, 0.58]] },
-  8: { start: 0, real: "モンツァ", pts: [[0.25, 0.672], [0.7, 0.672], [0.76, 0.672], [0.79, 0.652], [0.82, 0.664], [0.95, 0.6], [0.97, 0.52], [0.95, 0.48], [0.92, 0.464], [0.94, 0.444], [0.9, 0.392], [0.8, 0.368], [0.55, 0.376], [0.45, 0.384], [0.41, 0.364], [0.36, 0.38], [0.15, 0.4], [0.06, 0.44], [0.04, 0.54], [0.08, 0.62], [0.16, 0.664]] },
-  9: { start: 0, real: "COTA", pts: [[0.5, 0.82], [0.16, 0.8], [0.06, 0.7], [0.14, 0.64], [0.22, 0.58], [0.28, 0.64], [0.34, 0.56], [0.4, 0.62], [0.46, 0.54], [0.5, 0.44], [0.46, 0.34], [0.54, 0.32], [0.88, 0.14], [0.94, 0.12], [0.92, 0.22], [0.84, 0.26], [0.8, 0.34], [0.86, 0.4], [0.94, 0.52], [0.92, 0.66], [0.84, 0.72], [0.76, 0.66], [0.7, 0.78]] },
-  10: { start: 0, real: "シルバーストン", pts: [[0.3, 0.86], [0.55, 0.88], [0.64, 0.84], [0.68, 0.76], [0.62, 0.7], [0.66, 0.64], [0.6, 0.6], [0.62, 0.54], [0.72, 0.52], [0.86, 0.4], [0.9, 0.3], [0.84, 0.26], [0.8, 0.18], [0.86, 0.12], [0.8, 0.06], [0.5, 0.06], [0.4, 0.1], [0.34, 0.18], [0.3, 0.14], [0.26, 0.22], [0.2, 0.2], [0.18, 0.28], [0.14, 0.34], [0.1, 0.62], [0.1, 0.74], [0.16, 0.76], [0.22, 0.7], [0.26, 0.76], [0.24, 0.86]] },
-  12: { start: 0, real: "ルサイル", pts: [[0.2, 0.8], [0.7, 0.82], [0.84, 0.78], [0.86, 0.64], [0.76, 0.58], [0.8, 0.46], [0.7, 0.38], [0.74, 0.28], [0.86, 0.2], [0.8, 0.1], [0.62, 0.12], [0.56, 0.22], [0.44, 0.18], [0.32, 0.26], [0.24, 0.2], [0.14, 0.3], [0.2, 0.42], [0.1, 0.56], [0.08, 0.7]] },
-  13: { start: 0, real: "インテルラゴス", pts: [[0.62, 0.1], [0.4, 0.1], [0.32, 0.12], [0.3, 0.2], [0.24, 0.22], [0.12, 0.34], [0.3, 0.6], [0.36, 0.7], [0.3, 0.8], [0.4, 0.88], [0.5, 0.82], [0.56, 0.7], [0.5, 0.58], [0.56, 0.52], [0.66, 0.62], [0.7, 0.54], [0.78, 0.7], [0.88, 0.74], [0.94, 0.5], [0.86, 0.2], [0.74, 0.1]] },
-  14: { start: 0, real: "マリーナベイ", pts: [[0.2, 0.8], [0.4, 0.82], [0.46, 0.76], [0.44, 0.68], [0.5, 0.64], [0.76, 0.62], [0.8, 0.5], [0.9, 0.48], [0.9, 0.3], [0.8, 0.28], [0.5, 0.2], [0.44, 0.14], [0.36, 0.16], [0.32, 0.1], [0.16, 0.1], [0.1, 0.2], [0.16, 0.3], [0.1, 0.4], [0.14, 0.54], [0.08, 0.62], [0.1, 0.74]] },
-  15: { start: 0, real: "ヤス・マリーナ", pts: [[0.4, 0.82], [0.14, 0.8], [0.06, 0.72], [0.12, 0.62], [0.24, 0.6], [0.28, 0.52], [0.2, 0.42], [0.28, 0.36], [0.8, 0.18], [0.88, 0.14], [0.94, 0.22], [0.6, 0.4], [0.56, 0.48], [0.66, 0.54], [0.7, 0.62], [0.62, 0.68], [0.74, 0.74], [0.7, 0.84], [0.58, 0.86], [0.48, 0.82]] },
-  16: { start: 0, real: "ザントフォールト", pts: [[0.3, 0.2], [0.62, 0.16], [0.74, 0.14], [0.72, 0.26], [0.6, 0.3], [0.5, 0.38], [0.56, 0.46], [0.7, 0.5], [0.84, 0.56], [0.92, 0.7], [0.84, 0.84], [0.7, 0.82], [0.56, 0.88], [0.22, 0.86], [0.1, 0.7], [0.12, 0.4], [0.2, 0.26]] },
-  17: { start: 0, real: "メキシコシティ", pts: [[0.1, 0.3], [0.7, 0.26], [0.8, 0.24], [0.84, 0.32], [0.9, 0.28], [0.96, 0.5], [0.88, 0.52], [0.6, 0.56], [0.52, 0.5], [0.46, 0.58], [0.4, 0.52], [0.34, 0.6], [0.3, 0.72], [0.4, 0.8], [0.36, 0.88], [0.26, 0.86], [0.16, 0.82], [0.06, 0.64], [0.06, 0.44]] },
-  18: { start: 0, real: "ジル・ヴィルヌーヴ", pts: [[0.34, 0.344], [0.14, 0.355], [0.06, 0.399], [0.04, 0.476], [0.12, 0.465], [0.22, 0.52], [0.26, 0.553], [0.32, 0.531], [0.44, 0.575], [0.54, 0.553], [0.58, 0.586], [0.64, 0.575], [0.74, 0.553], [0.78, 0.52], [0.84, 0.531], [0.96, 0.476], [0.94, 0.421], [0.5, 0.311], [0.44, 0.3], [0.42, 0.333], [0.38, 0.344]] },
-  19: { start: 0, real: "ハンガロリンク", pts: [[0.3, 0.2], [0.7, 0.18], [0.84, 0.2], [0.8, 0.32], [0.7, 0.4], [0.74, 0.5], [0.88, 0.56], [0.9, 0.72], [0.8, 0.84], [0.68, 0.8], [0.64, 0.72], [0.58, 0.76], [0.48, 0.66], [0.4, 0.72], [0.3, 0.86], [0.16, 0.84], [0.1, 0.7], [0.2, 0.6], [0.14, 0.44], [0.08, 0.3], [0.16, 0.2]] },
-  20: { start: 0, real: "バクー", pts: [[0.3, 0.88], [0.92, 0.88], [0.96, 0.84], [0.96, 0.7], [0.8, 0.68], [0.8, 0.56], [0.66, 0.56], [0.66, 0.46], [0.54, 0.46], [0.54, 0.34], [0.46, 0.3], [0.44, 0.24], [0.4, 0.26], [0.36, 0.16], [0.3, 0.12], [0.2, 0.14], [0.2, 0.24], [0.12, 0.26], [0.12, 0.4], [0.06, 0.44], [0.06, 0.7], [0.08, 0.82], [0.14, 0.88]] },
-  21: { start: 0, real: "ラスベガス", pts: [[0.15, 0.8], [0.4, 0.8], [0.48, 0.84], [0.52, 0.76], [0.46, 0.7], [0.52, 0.64], [0.6, 0.62], [0.84, 0.6], [0.92, 0.56], [0.96, 0.44], [0.92, 0.36], [0.86, 0.4], [0.86, 0.24], [0.8, 0.14], [0.2, 0.14], [0.12, 0.16], [0.1, 0.24], [0.14, 0.3], [0.08, 0.5], [0.08, 0.72], [0.12, 0.8]] },
-  22: { start: 0, real: "ホッケンハイム", pts: [[0.2, 0.82], [0.4, 0.84], [0.5, 0.78], [0.48, 0.66], [0.56, 0.56], [0.8, 0.3], [0.94, 0.16], [0.9, 0.08], [0.82, 0.12], [0.4, 0.3], [0.32, 0.36], [0.24, 0.46], [0.3, 0.56], [0.24, 0.66], [0.14, 0.62], [0.08, 0.74], [0.12, 0.82]] },
-  23: { start: 0, real: "ポール・リカール", pts: [[0.6, 0.86], [0.25, 0.86], [0.16, 0.82], [0.18, 0.72], [0.1, 0.62], [0.16, 0.52], [0.26, 0.56], [0.32, 0.48], [0.28, 0.38], [0.6, 0.24], [0.64, 0.2], [0.68, 0.26], [0.72, 0.22], [0.86, 0.14], [0.95, 0.2], [0.94, 0.42], [0.86, 0.52], [0.78, 0.6], [0.82, 0.72], [0.76, 0.82], [0.68, 0.86]] },
-  24: { start: 0, real: "キャラミ", pts: [[0.3, 0.2], [0.75, 0.16], [0.88, 0.22], [0.86, 0.34], [0.76, 0.42], [0.82, 0.52], [0.92, 0.64], [0.84, 0.76], [0.7, 0.74], [0.6, 0.82], [0.52, 0.74], [0.44, 0.82], [0.3, 0.86], [0.2, 0.8], [0.14, 0.64], [0.2, 0.5], [0.12, 0.38], [0.1, 0.26], [0.18, 0.2]] },
-  25: { start: 0, real: "ポルティマン", pts: [[0.2, 0.3], [0.62, 0.24], [0.74, 0.24], [0.76, 0.34], [0.56, 0.42], [0.62, 0.5], [0.78, 0.52], [0.92, 0.56], [0.9, 0.66], [0.76, 0.7], [0.7, 0.8], [0.8, 0.88], [0.62, 0.9], [0.46, 0.84], [0.4, 0.7], [0.3, 0.64], [0.22, 0.72], [0.1, 0.66], [0.06, 0.46], [0.12, 0.32]] },
-  26: { start: 0, real: "ブエノスアイレス", pts: [[0.25, 0.82], [0.65, 0.86], [0.78, 0.86], [0.76, 0.74], [0.6, 0.68], [0.64, 0.56], [0.8, 0.52], [0.92, 0.38], [0.84, 0.14], [0.6, 0.08], [0.42, 0.12], [0.36, 0.24], [0.42, 0.32], [0.3, 0.4], [0.16, 0.36], [0.08, 0.54], [0.14, 0.72]] },
-  27: { start: 0, real: "ブッダ", pts: [[0.25, 0.8], [0.55, 0.84], [0.64, 0.78], [0.6, 0.7], [0.92, 0.22], [0.84, 0.16], [0.5, 0.3], [0.44, 0.36], [0.48, 0.46], [0.38, 0.5], [0.32, 0.42], [0.24, 0.48], [0.18, 0.36], [0.1, 0.4], [0.04, 0.56], [0.1, 0.72], [0.16, 0.66], [0.18, 0.78]] },
-  28: { start: 0, real: "霊岩（韓国）", pts: [[0.3, 0.86], [0.1, 0.84], [0.04, 0.74], [0.1, 0.66], [0.9, 0.4], [0.96, 0.48], [0.88, 0.52], [0.4, 0.64], [0.34, 0.68], [0.4, 0.76], [0.54, 0.72], [0.62, 0.8], [0.7, 0.74], [0.8, 0.8], [0.74, 0.9], [0.56, 0.92]] },
-  29: { start: 0, real: "ブリーラム", pts: [[0.2, 0.8], [0.6, 0.84], [0.7, 0.8], [0.72, 0.7], [0.92, 0.2], [0.98, 0.14], [0.9, 0.1], [0.5, 0.36], [0.44, 0.3], [0.3, 0.2], [0.16, 0.24], [0.1, 0.4], [0.2, 0.5], [0.14, 0.62], [0.06, 0.7], [0.12, 0.8]] },
-  // モナルカ市街地：スタート → サン・デボーテ → 上り坂 → カジノ → ミラボー → ヘアピン → ポルティエ → トンネル → ヌーベルシケイン → タバコ → プール → ラスカス
-  6: { start: 0, real: "モナコ", pts: [[0.16, 0.64], [0.48, 0.50], [0.54, 0.50], [0.66, 0.24], [0.73, 0.12], [0.82, 0.09], [0.87, 0.16], [0.90, 0.30], [0.82, 0.38], [0.79, 0.43], [0.85, 0.47], [0.93, 0.54], [0.96, 0.63], [0.82, 0.80], [0.62, 0.88], [0.51, 0.88], [0.47, 0.84], [0.43, 0.86], [0.36, 0.80], [0.30, 0.75], [0.27, 0.79], [0.22, 0.73], [0.18, 0.76], [0.10, 0.73], [0.08, 0.65]] },
-  11: { start: 0, real: "鈴鹿", pts: [[0.46, 0.73], [0.82, 0.88], [0.96, 0.82], [0.94, 0.68], [0.84, 0.62], [0.88, 0.52], [0.78, 0.46], [0.82, 0.36], [0.72, 0.30], [0.62, 0.22], [0.54, 0.26], [0.50, 0.36], [0.28, 0.58], [0.20, 0.68], [0.14, 0.62], [0.10, 0.45], [0.06, 0.28], [0.08, 0.12], [0.16, 0.06], [0.24, 0.12], [0.55, 0.60], [0.60, 0.66], [0.50, 0.68]] }
+// 実測の形（スタートラインが先頭、走る向きの順。0〜999、縦横同じ縮尺）。データ：bacinger/f1-circuits（MIT。ページ先頭に表示）
+const SHP = {
+  0: "564,497 385,496 363,459 345,445 334,442 212,440 167,436 124,428 49,406 45,396 75,349 78,339 73,329 65,321 7,268 1,259 0,248 13,171 43,99 55,57 64,50 86,49 107,42 141,14 162,5 195,0 228,6 257,23 320,68 327,76 337,96 342,129 351,150 395,214 417,239 453,265 495,282 539,289 616,284 637,276 678,238 688,234 799,223 832,226 863,238 942,280 999,315 998,325 958,417 953,427 945,435 923,440 826,414 816,416 815,427 817,471 814,482 807,491 798,496 787,498",
+  1: "587,642 474,639 191,642 3,640 0,624 37,582 44,565 20,494 18,457 83,29 88,11 102,0 120,2 136,11 197,83 252,134 268,145 320,167 332,180 339,198 334,254 337,272 344,289 358,302 479,391 492,405 490,422 472,428 454,428 211,399 176,412 140,455 147,469 260,479 693,482 730,478 743,465 748,447 748,429 744,410 729,376 717,361 688,338 618,311 585,292 562,263 551,228 553,190 600,87 611,73 642,52 660,57 686,84 999,598 994,615 944,640 926,643 700,645",
+  2: "339,387 462,51 479,22 508,4 525,0 558,5 585,26 593,41 594,57 589,73 578,86 562,91 548,83 524,58 508,58 495,69 491,86 498,101 520,126 535,134 569,135 772,110 938,152 944,166 934,179 901,190 851,197 697,190 665,199 638,220 628,233 616,265 617,299 629,331 663,390 668,406 664,440 643,466 628,473 611,477 543,469 527,475 520,489 534,538 542,552 558,557 592,559 899,571 905,556 897,523 903,507 918,501 935,498 952,500 967,507 992,531 998,546 999,563 995,580 978,609 952,631 920,641 15,642 0,635 5,621 20,612 52,601 256,591 269,580",
+  3: "781,108 630,206 631,215 636,224 632,233 612,235 582,233 573,236 471,279 462,306 447,320 428,325 418,325 399,319 389,318 380,320 362,329 354,335 340,361 331,365 292,374 282,372 273,367 261,351 254,346 244,344 214,345 184,343 154,347 10,390 3,397 0,406 1,416 6,425 13,431 23,433 33,432 52,426 81,398 97,387 116,379 136,376 146,376 195,384 224,380 233,383 245,400 253,406 262,409 282,409 301,405 320,398 338,388 369,363 386,353 404,345 443,336 462,329 479,317 514,283 540,266 558,259 587,251 637,247 645,242 660,216 668,209 694,196 704,193 714,194 772,207 792,210 822,208 850,197 910,162 933,142 953,119 964,103 978,76 999,20 999,10 993,2 984,0 974,4 866,56",
+  4: "751,534 421,626 410,617 397,592 312,477 274,417 238,356 170,214 147,178 110,135 0,23 3,11 17,8 74,2 145,0 202,5 455,46 612,52 626,57 634,68 635,82 613,118 582,148 544,166 502,176 459,173 347,156 318,159 306,165 285,184 276,211 278,239 342,351 361,371 388,381 402,380 428,371 466,328 488,310 513,296 554,284 910,273 937,280 958,300 969,326 998,422 999,436 991,447 968,463 916,487",
+  5: "741,291 169,295 154,293 142,287 135,275 131,232 115,209 36,176 25,167 8,144 3,131 0,102 2,88 14,62 32,40 55,23 108,4 137,1 309,0 322,3 334,11 342,22 346,36 341,64 334,76 312,94 299,101 271,106 143,107 129,110 118,119 114,132 117,146 128,156 212,211 237,224 264,232 293,235 364,234 377,228 386,217 389,175 399,148 481,31 505,16 519,14 548,17 561,22 870,203 883,207 897,203 905,192 908,178 907,164 896,137 877,117 824,94 813,85 806,73 803,59 805,45 812,33 823,23 835,17 850,16 959,50 972,56 991,77 999,104 998,233 995,246 979,270 955,286 941,289",
+  6: "141,102 204,44 275,0 353,59 437,109 475,140 554,173 635,227 671,232 694,224 717,196 726,174 724,137 737,117 760,109 918,89 929,92 935,103 934,115 914,145 902,192 912,198 921,191 927,143 937,136 948,138 991,162 999,171 996,181 950,222 900,258 868,276 822,292 774,300 725,301 678,288 598,257 566,240 495,191 484,188 474,194 463,190 442,162 297,50 240,70 192,108 185,118 184,154 120,243 108,245 97,242 87,249 62,304 56,353 66,388 61,399 51,402 10,376 2,366 0,355 13,335 26,275 37,253 87,169",
+  7: "165,438 8,539 0,530 27,464 41,438 74,392 189,282 211,246 222,237 235,230 276,219 395,138 420,124 773,1 788,0 800,7 808,19 821,25 835,25 876,13 890,13 903,20 999,145 998,159 990,171 977,176 963,172 953,163 920,116 908,107 894,107 814,137 674,172 662,180 653,190 647,203 644,246 647,261 659,286 669,296 681,305 830,357 844,362 855,371 862,383 864,397 849,438 850,452 857,464 868,474 955,524 961,537 960,551 937,587 920,610 908,618 895,623 880,623 866,620 839,612 801,591 746,545 727,523 675,437 648,404 625,387 612,380 531,349 517,347 503,347 489,352 384,398 328,410 257,419 250,409 249,394 237,390",
+  8: "782,495 654,493 387,495 378,491 377,481 368,476 328,491 307,495 232,497 211,494 191,488 163,472 147,458 133,442 121,424 112,405 102,374 71,195 52,187 42,156 0,58 0,48 3,38 10,29 18,23 133,0 143,4 150,12 228,127 248,152 442,336 458,349 490,345 500,347 519,357 535,371 546,373 963,378 973,379 983,384 991,392 996,401 999,411 998,422 991,442 986,451 979,459 961,471 942,480 910,486 825,495",
+  9: "61,373 292,550 346,583 356,579 355,567 326,484 326,471 332,447 347,426 441,363 448,353 464,318 473,310 496,299 506,292 512,281 519,244 533,223 554,209 566,204 578,203 649,230 671,218 705,181 716,175 728,175 740,179 756,199 767,203 865,179 875,171 970,53 999,11 996,1 984,0 912,24 803,57 642,94 530,113 367,134 357,140 402,200 423,232 420,244 408,248 383,247 371,242 355,209 337,191 326,184 301,184 298,194 349,282 352,294 350,307 342,330 335,341 289,363 264,363 240,355 220,341 159,260 149,252 137,251 10,307 0,315 1,326",
+  10: "695,540 520,421 510,411 504,398 501,385 506,314 506,300 499,273 491,261 416,176 413,163 421,152 474,132 481,121 476,108 463,102 422,91 394,89 380,91 369,99 137,384 131,397 129,411 131,425 138,437 150,444 206,450 216,459 221,473 220,486 212,498 201,506 187,508 173,504 96,470 64,442 46,420 35,394 5,198 0,156 0,142 4,128 11,116 21,106 46,94 113,72 155,63 295,46 344,19 358,19 413,35 427,36 441,34 453,29 488,4 501,0 515,1 528,6 538,16 571,61 582,70 902,221 975,264 986,273 994,284 999,297 996,325 990,338 980,348 932,377 909,394 818,483 817,496 836,517 837,530 819,551 808,560 783,573 769,577 755,578",
+  11: "628,0 954,5 975,15 996,45 999,57 997,68 990,78 980,84 968,86 884,76 872,77 862,83 836,108 825,112 813,112 769,92 757,91 745,93 734,98 709,124 699,131 688,135 676,135 664,132 654,126 646,117 627,85 620,76 609,70 598,67 586,69 552,83 542,89 524,105 510,125 506,136 501,160 501,184 516,267 512,278 477,328 468,335 457,332 414,311 331,261 316,243 300,210 290,204 280,210 281,222 304,291 305,315 300,339 288,359 273,378 245,401 213,419 191,428 167,432 131,431 62,410 50,407 38,407 27,413 19,421 6,442 1,453 0,465 3,476 12,485 22,491 34,493 58,491 117,479 163,464 218,438 437,310 446,302 453,292 462,270 468,246 471,210 467,126 469,101 477,94 489,92 497,85 498,61 501,49 507,39 523,22 556,5 579,1",
+  12: "659,708 121,712 105,705 92,694 84,679 82,662 86,645 96,631 215,560 227,548 234,532 235,515 230,499 219,485 112,428 90,402 2,157 0,140 5,123 14,109 28,99 94,77 111,78 127,85 140,97 147,112 199,260 210,273 226,276 241,267 247,251 270,44 274,28 284,13 298,3 315,0 332,3 347,11 358,24 367,57 380,90 397,120 419,146 457,182 465,197 462,232 437,332 440,349 451,362 467,370 484,369 517,360 549,345 579,327 617,293 639,266 656,236 728,59 755,37 771,31 805,28 874,30 890,37 903,49 964,154 966,171 964,188 833,349 826,365 825,382 831,399 988,628 996,643 999,660 995,676 985,691 971,701 954,705",
+  13: "347,8 86,21 68,24 36,37 27,51 25,69 59,129 58,146 16,201 3,234 0,285 9,319 38,362 79,394 156,436 627,664 644,664 659,656 671,643 705,563 711,511 701,478 683,448 472,215 453,187 451,152 460,119 480,90 507,69 541,64 611,65 646,70 662,76 670,91 667,108 632,146 625,162 625,179 632,195 645,206 661,213 695,206 753,168 785,154 855,152 872,156 885,167 884,184 872,196 796,240 770,262 755,294 750,328 752,345 766,377 904,510 921,513 936,506 947,492 993,418 999,384 999,314 986,245 969,196 951,166 927,141 851,99 676,20 643,9 574,0",
+  14: "913,476 999,226 993,214 970,201 960,190 953,179 946,152 934,146 921,151 911,161 884,209 873,306 856,359 850,371 840,381 827,385 813,386 800,383 594,267 571,251 543,220 426,47 414,48 311,119 299,120 268,28 254,4 241,0 215,10 90,97 9,152 0,178 3,191 16,216 34,237 35,248 25,258 17,284 25,311 47,362 53,403 60,413 74,415 84,406 244,195 281,154 293,148 307,150 316,160 364,276 381,298 415,321 658,457 660,468 654,481 653,495 657,508 667,518 749,570 810,604 823,607 871,578 881,568",
+  15: "396,144 464,362 473,372 485,375 585,336 608,323 616,312 620,299 625,259 634,234 650,212 672,197 698,192 765,198 792,197 831,189 985,142 995,133 999,120 995,108 983,101 957,97 903,92 545,35 293,0 281,3 286,29 285,41 225,70 202,85 173,112 156,133 64,297 38,358 5,474 0,501 3,514 10,525 21,533 47,539 72,529 82,521 89,509 93,497 93,483 84,363 86,350 107,300 112,288 121,278 183,252 195,255 212,305 222,314 235,316 275,310 286,303 290,291 288,264 253,149 253,136 256,123 265,113 327,62 352,53 365,56 372,67",
+  16: "147,310 261,19 274,6 291,0 309,1 325,10 335,25 339,43 285,199 280,254 282,290 277,308 250,332 182,360 169,373 166,391 170,408 182,422 200,427 218,425 305,395 377,382 432,384 522,402 559,403 612,387 706,331 759,318 906,321 957,341 971,353 991,383 999,419 995,455 980,489 919,580 873,680 820,691 783,687 748,677 715,661 684,640 663,611 666,593 676,578 691,567 797,538 832,525 860,503 866,486 865,467 858,451 845,438 828,431 755,423 682,424 572,438 502,458 415,490 318,541 301,539 281,508 265,501 247,503 231,512 223,528 222,546 270,799 260,833 232,855 214,858 122,860 69,845 39,823 9,778 0,742 0,706 8,670",
+  17: "87,387 398,219 514,151 761,20 806,0 817,5 840,47 851,50 875,47 883,56 904,100 915,148 931,305 944,500 947,512 956,519 993,516 999,525 996,537 978,595 972,605 961,608 950,604 849,423 839,416 778,417 723,393 699,396 612,440 600,442 589,438 548,411 536,410 428,426 394,441 200,544 189,545 116,464 104,461 97,470 95,494 87,503 63,508 20,530 10,524 2,501 0,477 3,453 23,423",
+  18: "853,210 888,225 945,262 954,265 977,248 986,246 994,250 999,259 999,268 995,277 963,313 932,334 861,363 852,365 843,361 828,348 819,347 763,359 728,375 709,379 681,374 604,335 595,335 587,341 581,359 576,367 558,375 539,374 511,368 440,339 390,312 341,280 269,218 266,209 271,191 265,173 253,158 217,127 156,79 98,46 81,38 7,18 0,12 2,3 11,0 65,19 113,19 265,35 609,126 616,131 617,140 622,148 631,151",
+  19: "651,992 28,999 10,992 0,977 3,959 30,934 76,901 128,878 202,865 410,862 428,858 444,848 460,815 458,796 450,779 436,767 331,724 317,712 308,696 226,346 219,234 210,218 72,118 49,88 44,70 47,52 53,34 66,21 101,5 157,0 195,1 344,24 358,35 362,72 467,151 501,167 519,167 602,122 620,118 639,121 667,145 735,259 761,286 777,296 901,340 928,366 937,382 939,401 923,778 911,792 892,793 780,776 705,776 687,781 673,793 667,811 669,830 678,846 693,857 862,861 879,870 893,882 908,916 901,952 891,968 859,987",
+  20: "874,196 996,152 999,141 996,130 950,8 943,0 785,49 564,132 558,140 559,152 585,230 586,242 508,270 456,297 448,306 447,317 450,328 446,338 328,417 298,434 290,426 268,347 258,345 248,339 226,335 213,303 201,305 156,318 90,344 38,373 28,394 1,472 0,578 9,585 89,635 130,658 141,662 150,656 194,586 202,577 284,510 289,500 304,443 312,434 420,362 440,350 484,332",
+  21: "933,87 843,9 831,5 820,10 814,22 811,34 812,48 825,71 850,101 853,114 852,127 848,139 841,150 821,167 808,172 795,173 371,181 359,178 356,166 356,60 354,47 347,35 338,26 317,10 292,2 266,0 257,23 245,28 232,26 197,8 185,12 179,24 175,183 168,235 163,247 156,258 136,276 52,315 42,323 32,332 18,354 9,379 0,418 0,430 83,471 188,528 237,548 326,573 391,584 471,589 616,587 961,593 970,586 971,573 988,553 995,541 999,515 996,211 985,145 980,133 973,122",
+  22: "81,463 0,299 32,228 53,195 232,5 243,0 254,5 262,16 267,28 270,66 275,79 282,89 292,97 348,130 407,159 455,178 493,189 544,199 596,205 674,201 737,186 982,95 994,94 999,105 990,115 903,172 772,258 748,267 567,246 559,255 558,294 586,352 585,365 572,388 552,405 466,463 378,520 355,532 330,531 306,520 195,392 183,388 170,388 160,396 154,407 152,420 167,470 182,491 217,508 227,516 257,559 260,572 256,584 247,593 205,623 192,628 180,627 168,622 158,614 143,592",
+  23: "524,355 701,490 711,487 713,452 716,441 724,432 733,426 745,423 756,424 767,428 802,460 822,471 845,477 880,478 902,472 934,457 945,454 956,457 964,466 967,477 967,489 963,500 923,557 912,578 909,589 912,600 919,609 939,621 950,623 973,618 983,611 991,603 996,592 999,581 999,464 998,453 989,431 974,413 965,406 944,396 703,305 645,266 623,239 612,238 584,259 573,257 113,85 103,78 82,37 68,18 59,11 38,0 27,0 17,6 11,15 0,49 6,57 41,53 52,56 60,65 63,76 62,99 69,108 109,132 172,162 219,197 244,221 275,238 286,242 298,241 307,235 315,226 324,220 336,218 347,221",
+  24: "655,420 777,288 970,161 998,136 999,124 992,114 980,109 918,96 907,90 898,80 874,35 854,20 820,0 808,0 797,6 617,256 599,274 588,281 564,290 552,291 526,289 503,278 483,262 409,157 386,149 373,151 355,168 272,283 266,307 270,332 282,355 285,367 281,392 268,414 259,424 238,437 154,470 91,478 17,500 6,506 0,517 2,529 10,538 45,555 70,553 257,468 288,446 304,427 315,404 329,315 336,290 356,243 366,236 378,235 389,241 414,285 429,305 467,340 497,363 501,376 515,529 520,541 531,545 543,542 552,534",
+  25: "594,411 109,411 60,410 45,406 37,393 0,286 3,270 60,173 76,172 86,183 108,261 132,282 148,285 568,287 584,287 597,279 597,264 584,255 449,201 417,194 385,196 258,222 242,221 227,215 206,191 170,137 171,121 181,108 195,104 436,137 468,135 483,130 509,112 598,18 611,8 642,0 674,0 687,10 691,25 694,154 706,184 728,207 742,215 846,260 861,254 869,241 869,225 805,132 797,118 796,102 802,87 828,70 860,68 889,82 910,107 973,200 994,244 999,276 996,308 985,338 967,365 944,387 930,395 885,411",
+  26: "434,344 610,80 662,13 679,1 699,0 717,9 744,41 750,82 749,188 742,207 717,241 571,395 564,415 564,435 573,454 591,465 611,469 632,464 819,366 835,353 846,335 853,294 850,273 833,234 825,193 838,88 846,68 861,53 897,33 939,34 958,43 988,71 999,111 941,637 913,694 886,727 853,752 815,771 794,775 584,805 564,802 546,791 538,772 542,751 555,735 659,716 709,679 772,673 792,666 808,654 825,615 830,531 825,510 814,493 796,482 775,479 755,484 437,652 422,667 417,687 429,704 461,731 461,750 423,800 391,827 350,837 36,880 15,877 3,860 0,839 8,819 42,795 61,789 79,799 99,802 119,794 150,765 212,680",
+  30: "412,54 622,175 633,185 630,199 596,229 590,242 593,272 587,301 579,313 555,332 512,347 467,347 425,332 279,251 265,246 235,249 221,255 184,280 169,282 154,281 140,275 105,246 76,237 33,251 20,259 11,270 3,283 0,298 0,313 5,327 17,336 32,338 62,333 77,334 181,351 362,340 493,379 538,386 583,385 628,377 698,349 838,290 904,252 941,226 946,213 937,202 911,186 903,174 901,159 904,144 915,134 930,131 960,130 974,125 985,115 999,88 995,76 984,68 994,23 992,10 978,6 948,5 130,0 115,2 111,15 119,27 157,52 185,62 214,55 269,29 313,20 343,22 358,27",
+  31: "945,228 962,326 967,337 991,339 995,350 999,387 992,411 976,429 786,549 730,575 694,585 657,588 632,587 595,581 572,572 551,559 542,566 532,568 521,562 508,564 473,574 441,593 381,610 359,621 343,603 332,598 320,600 287,617 275,620 200,620 188,617 155,580 144,575 120,577 74,596 62,598 37,598 16,585 2,565 0,528 5,516 20,497 40,482 64,477 89,480 100,484 133,502 201,556 242,584 254,589 265,585 311,526 319,517 330,511 342,508 404,507 416,505 438,493 456,476 466,453 467,379 453,345 459,335 480,321 545,285 555,277 561,266 562,254 558,217 557,192 565,169 584,152 595,148 742,122 753,117 751,106 744,96 737,47 738,35 749,30 821,11 882,1 895,0 904,8",
+  32: "292,443 34,464 15,460 2,445 0,426 10,409 28,401 66,413 85,411 93,395 87,376 53,327 47,308 46,268 55,210 72,174 84,158 115,134 266,81 449,4 468,0 481,13 521,208 539,243 553,257 587,278 606,282 646,279 681,261 724,220 762,208 801,214 832,237 990,417 999,434 969,507 956,521 777,533 638,550 560,563 548,576 556,593 609,622 623,635 637,672 636,712 628,751 610,786 584,816 565,818 548,809 362,658 343,655 324,658 252,694 233,699 193,701 155,692 137,684 122,671 100,638 95,619 103,601 121,593 827,463 846,458 857,443 859,424 847,408 828,403",
+  33: "146,476 259,499 398,522 409,516 419,453 431,431 449,413 484,398 534,392 585,395 635,406 671,419 705,437 718,439 730,437 742,432 759,413 774,365 784,358 830,380 854,386 864,378 873,341 873,329 867,318 710,133 704,121 705,109 712,98 736,91 748,92 773,99 826,134 898,187 910,191 961,185 987,158 995,148 999,136 995,98 976,50 968,40 957,34 932,27 665,0 640,0 628,6 626,18 629,44 626,56 620,66 446,271 436,279 401,292 19,333 7,337 0,347 0,359 7,370 30,378 35,389 9,433 10,445 21,451",
+  34: "741,68 607,70 496,50 451,48 317,62 263,77 254,83 243,115 185,148 178,157 173,167 99,367 97,378 108,422 102,432 3,523 0,533 4,544 12,551 23,552 201,524 235,525 290,533 324,537 334,534 349,517 366,476 370,442 345,333 345,322 373,273 384,271 416,281 652,273 665,289 768,242 813,209 907,113 996,66 999,55 995,45 975,5 965,0 943,5 808,61 786,66"
 };
-function trackGeo(tr) {
+const REAL = {"0":"メルボルン","1":"サヒール","2":"上海","3":"ジッダ","4":"シュピールベルク","5":"バルセロナ","6":"モンテカルロ","7":"スパ・フランコルシャン","8":"モンツァ","9":"オースティン","10":"シルバーストン","11":"鈴鹿","12":"ルサイル","13":"インテルラゴス","14":"マリーナベイ","15":"ヤス・マリーナ","16":"ザントフォールト","17":"メキシコシティ","18":"モントリオール","19":"ハンガロリンク","20":"バクー","21":"ラスベガス","22":"ホッケンハイム","23":"ル・カステレ","24":"キャラミ","25":"ポルティマン","26":"ブエノスアイレス","27":"ブッダ","28":"霊岩（韓国）","29":"ブリーラム","30":"マイアミ","31":"マドリード","32":"セパン","33":"イスタンブール","34":"イモラ"};
+// 実測のデータが無いコース（手描きの近似）
+const SHAPES = {
+  27: { start: 0, pts: [[0.25, 0.8], [0.55, 0.84], [0.64, 0.78], [0.6, 0.7], [0.92, 0.22], [0.84, 0.16], [0.5, 0.3], [0.44, 0.36], [0.48, 0.46], [0.38, 0.5], [0.32, 0.42], [0.24, 0.48], [0.18, 0.36], [0.1, 0.4], [0.04, 0.56], [0.1, 0.72], [0.16, 0.66], [0.18, 0.78]] },
+  28: { start: 0, pts: [[0.3, 0.86], [0.1, 0.84], [0.04, 0.74], [0.1, 0.66], [0.9, 0.4], [0.96, 0.48], [0.88, 0.52], [0.4, 0.64], [0.34, 0.68], [0.4, 0.76], [0.54, 0.72], [0.62, 0.8], [0.7, 0.74], [0.8, 0.8], [0.74, 0.9], [0.56, 0.92]] },
+  29: { start: 0, pts: [[0.2, 0.8], [0.6, 0.84], [0.7, 0.8], [0.72, 0.7], [0.92, 0.2], [0.98, 0.14], [0.9, 0.1], [0.5, 0.36], [0.44, 0.3], [0.3, 0.2], [0.16, 0.24], [0.1, 0.4], [0.2, 0.5], [0.14, 0.62], [0.06, 0.7], [0.12, 0.8]] }
+};
+const GEO = {};
+function trackGeo(tr) { return GEO[tr.id] || (GEO[tr.id] = SHP[tr.id] ? realGeo(tr) : handGeo(tr)); }
+// 実測の点列を、同じ間隔の360点に並べ直して 1.6:1 の枠の中央に置く
+function realGeo(tr) {
+  const P = SHP[tr.id].split(" ").map(s => s.split(",").map(Number)), M = P.length, N = 360, cd = [0];
+  for (let i = 0; i < M; i++) { const a = P[i], b = P[(i + 1) % M]; cd.push(cd[i] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const pts = []; let j = 0; for (let i = 0; i < N; i++) { const L = i / N * cd[M]; while (cd[j + 1] < L) j++; const a = P[j], b = P[(j + 1) % M], t = (L - cd[j]) / ((cd[j + 1] - cd[j]) || 1); pts.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+  return geoOut(tr, pts, true);
+}
+function geoOut(tr, pts, shp) {
+  const N = pts.length, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), mnx = Math.min(...xs), mxx = Math.max(...xs), mny = Math.min(...ys), mxy = Math.max(...ys);
+  /* 縦横比を保つ（細長いコースは細長く） */ const sx = Math.max(mxx - mnx, (mxy - mny) * 1.6), cx = (mnx + mxx) / 2, cy = (mny + mxy) / 2;
+  const norm = pts.map(p => [0.5 + (p[0] - cx) / sx, 0.5 + (p[1] - cy) / (sx / 1.6)]);
+  const cum = [0]; for (let i = 1; i <= N; i++) { const a = norm[i - 1], b = norm[i % N]; cum.push(cum[i - 1] + Math.hypot(a[0] - b[0], (a[1] - b[1]) / 1.6)); }
+  let bridge = null; const X = (a, b, c, d) => { const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (!den) return false; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den; return t > 0 && t < 1 && u > 0 && u < 1; };
+  for (let i = 0; i < N && !bridge; i++) for (let j = i + 3; j < N - 1; j++) if (X(norm[i], norm[i + 1], norm[j], norm[j + 1])) { bridge = [j - 7, j + 8]; break; }
+  return { pts: norm, cum, len: cum[N], tr: tr.id, bridge };
+}
+function handGeo(tr) {
   let seed = tr.seed; const r = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   const pw = tr.pw, hs = tr.hs == null ? 0.5 : tr.hs, street = !!tr.street;
   // 角の点を中心からの角度順に並べる（交差しない）。直線の長いコースは点が少なく、低速のコースは内側への切れ込み（ヘアピン）が多い
@@ -2777,19 +2869,12 @@ function trackGeo(tr) {
   const L0 = cd[D.length], N = 360, ls = shp ? straights[shp.start] : straights.slice().sort((a, b) => b.len - a.len)[0], startL = (cd[ls.at - 1] + ls.len / 2) % L0;
   const pts = []; let j = 1;
   for (let i = 0; i < N; i++) { const Lx = (startL + i / N * L0) % L0; j = 1; while (j < cd.length - 1 && cd[j] < Lx) j++; const a = D[(j - 1) % D.length], b = D[j % D.length], u = (Lx - cd[j - 1]) / ((cd[j] - cd[j - 1]) || 1); pts.push([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); }
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), mnx = Math.min(...xs), mxx = Math.max(...xs), mny = Math.min(...ys), mxy = Math.max(...ys);
-  /* 手で決めた形は縦横比を保つ（細長いコースは細長く） */ const sx = Math.max(mxx - mnx, (mxy - mny) * 1.6), cx = (mnx + mxx) / 2, cy = (mny + mxy) / 2;
-  const norm = shp ? pts.map(p => [0.5 + (p[0] - cx) / sx, 0.5 + (p[1] - cy) / (sx / 1.6)]) : pts.map(p => [(p[0] - mnx) / (mxx - mnx), (p[1] - mny) / (mxy - mny)]);
-  const cum = [0]; for (let i = 1; i <= N; i++) { const a = norm[i - 1], b = norm[i % N]; cum.push(cum[i - 1] + Math.hypot(a[0] - b[0], a[1] - b[1])); }
-  let bridge = null;
-  if (shp) { const X = (a, b, c, d) => { const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (!den) return false; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den; return t > 0 && t < 1 && u > 0 && u < 1; };
-    for (let i = 0; i < N && !bridge; i++) for (let j = i + 3; j < N - 1; j++) if (X(norm[i], norm[i + 1], norm[j], norm[j + 1])) { bridge = [j - 7, j + 8]; break; } }
-  return { pts: norm, cum, len: cum[N], tr: tr.id, bridge };
+  return geoOut(tr, pts, true);
 }
 // 橋の部分を上から描く（canvas / SVG 共通の点列）
 const bridgePts = g => g.bridge ? g.pts.slice(Math.max(0, g.bridge[0]), Math.min(g.pts.length, g.bridge[1])) : null;
 // 小さなコース図（SVG）
-function trackSvg(tr) { const g = trackGeo(tr), X = p => (8 + p[0] * 134).toFixed(1), Y = p => (8 + p[1] * 80).toFixed(1), d = g.pts.map((p, i) => (i ? "L" : "M") + X(p) + " " + Y(p)).join("") + "Z", s0 = g.pts[0]; return `<svg viewBox="0 0 150 96"><path d="${d}" fill="none" stroke="#e9e9e9" stroke-width="6" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#3a3f48" stroke-width="4" stroke-linejoin="round"/>${(() => { const b = bridgePts(g); if (!b) return ""; const bd = b.map((p, i) => (i ? "L" : "M") + X(p) + " " + Y(p)).join(""); return `<path d="${bd}" fill="none" stroke="#111" stroke-width="8"/><path d="${bd}" fill="none" stroke="#e9e9e9" stroke-width="6"/><path d="${bd}" fill="none" stroke="#3a3f48" stroke-width="4"/>`; })()}<circle cx="${X(s0)}" cy="${Y(s0)}" r="3" fill="#e10600"/></svg>`; }
+function trackSvg(tr) { const g = trackGeo(tr), X = p => (8 + p[0] * 134).toFixed(1), Y = p => (8 + p[1] * 83.75).toFixed(1), d = g.pts.map((p, i) => (i ? "L" : "M") + X(p) + " " + Y(p)).join("") + "Z", s0 = g.pts[0]; return `<svg viewBox="0 0 150 100"><path d="${d}" fill="none" stroke="#e9e9e9" stroke-width="4" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#3a3f48" stroke-width="2.4" stroke-linejoin="round"/>${(() => { const b = bridgePts(g); if (!b) return ""; const bd = b.map((p, i) => (i ? "L" : "M") + X(p) + " " + Y(p)).join(""); return `<path d="${bd}" fill="none" stroke="#111" stroke-width="5.6"/><path d="${bd}" fill="none" stroke="#e9e9e9" stroke-width="4"/><path d="${bd}" fill="none" stroke="#3a3f48" stroke-width="2.4"/>`; })()}<circle cx="${X(s0)}" cy="${Y(s0)}" r="3" fill="#e10600"/></svg>`; }
 function posAt(g, f) { f = ((f % 1) + 1) % 1; const L = f * g.len; let i = 1; while (i < g.cum.length - 1 && g.cum[i] < L) i++; const a = g.pts[(i - 1) % g.pts.length], b = g.pts[i % g.pts.length], u = (L - g.cum[i - 1]) / ((g.cum[i] - g.cum[i - 1]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; }
 function vRace() {
   const s = S(), R = s.race;
@@ -2908,7 +2993,7 @@ ${coverHtml(R, c)}
 function raceData(R) {
   const tr = F1.TRACKS[R.tr], w = S().wk, has = w && w.done && w.round === S().round && w.season === S().season, est = has ? w.est : null, fc = R.fc || { p: Math.round(tr.rain * 100), from: Math.round(R.laps / 2) };
   const rows = ["S", "M", "H"].map(k => { const measured = has && w.meas.some(m => m.comp === k), gap = F1.TYRE[k].off + (est ? est.off[k] : 0); return `<tr><td>${ty(k)} ${F1.TYRE[k].n}</td><td class="n">${est ? (est.wf[k] >= 1 ? "+" : "") + Math.round((est.wf[k] - 1) * 100) + "%" : "?"}</td><td class="n">${k === "M" ? "基準" : (gap > 0 ? "+" : "") + gap.toFixed(2) + "秒"}</td><td class="n">約${F1.estLife(k, tr, est)}周</td><td class="small">${measured ? "実測" : est ? "推定" : "想定"}</td></tr>`; }).join("");
-  return `<div class="card"><h3>このレースのデータ</h3><div style="font-size:15px;margin-bottom:4px"><b>全${R.laps}周</b>・ピットロス約${tr.pit}秒・抜くには1周あたり約${F1.passNeed(tr)}秒の差が要る</div>${(() => { const p = F1.scChance(Object.assign({}, tr, { laps: R.laps })); return `<div class="small" style="margin-bottom:4px">{i:sc} セーフティカーが出る確率 <b>約${p.sc}%</b>（${p.sc >= 65 ? "出やすい" : p.sc >= 45 ? "ふつう" : "出にくい"}）・VSC 約${p.vsc}%${tr.street ? "・市街地で壁が近い" : ""}<br><span class="muted">SC が出やすいなら、ハードで引っ張って SC を待つ作戦が活きる。出にくいなら予定どおりのピットが無難。</span></div>`; })()}
+  return `<div class="card"><h3>このレースのデータ</h3><div style="font-size:15px;margin-bottom:4px"><b>全${R.laps}周</b>・ピットロス約${(tr.pit + 2.4).toFixed(0)}秒・抜くには1周あたり約${F1.passNeed(tr)}秒の差が要る</div>${(() => { const p = F1.scChance(Object.assign({}, tr, { laps: R.laps })); return `<div class="small" style="margin-bottom:4px">{i:sc} セーフティカーが出る確率 <b>約${p.sc}%</b>（${p.sc >= 65 ? "出やすい" : p.sc >= 45 ? "ふつう" : "出にくい"}）・VSC 約${p.vsc}%${tr.street ? "・市街地で壁が近い" : ""}<br><span class="muted">SC が出やすいなら、ハードで引っ張って SC を待つ作戦が活きる。出にくいなら予定どおりのピットが無難。</span></div>`; })()}
     <div class="small">${R.wet ? "{i:rain} <b>雨のスタート</b>" : `{i:cloud} 天気予報：雨の確率 <b>${fc.p}%</b>${fc.p >= 30 ? `（降るなら${fc.from}周目ごろから）` : ""}`}・気温 約${tr.temp}℃${S().regs.wear !== 1 ? "・今の規則はタイヤが" + (S().regs.wear > 1 ? "減りやすい" : "減りにくい") : ""}</div>${R.wet ? weatherHtml(R, true) : ""}
     ${F1.heatDecl(R) ? `<div class="small" style="margin-top:4px">{i:sun} <b class="bad">ヒートハザード宣言</b>（暑さ指数の予報 ${R.hiF != null ? R.hiF : R.hi}℃・31℃を超えると宣言）<br><span class="muted">後半ほど暑さでドライバーが疲れてタイムが落ち、ミスが起きやすい（体調不良でのリタイアは極端な暑さでだけ）。最低重量は全車+5kg。冷却ベストを着るかは各ドライバーの欄で決める。予報なので、決勝の日の暑さはずれることがある。</span></div>` : (R.hiF != null ? R.hiF : R.hi) >= 29 ? `<div class="small muted">暑さ指数の予報 ${R.hiF != null ? R.hiF : R.hi}℃（31℃を超えるとヒートハザード宣言。予報なので外れることもある）</div>` : ""}
     <div style="overflow-x:auto;margin-top:6px"><table><tr><th>タイヤ</th><th class="n">減り（想定比）</th><th class="n">ペース差</th><th class="n">崖</th><th></th></tr>${rows}</table></div>
@@ -2967,14 +3052,14 @@ const gridSlotN = n => { const i = n - 1; return -((i >> 1) * 0.011 + (i & 1 ? 0
 const SEQ = { form: 0.8, light: 0.9, out: 0.7 };
 function drawTrack() {
   const R = S().race, cv = $("#trk"); if (!R || !cv) return;
-  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, m = 26, X = p => m + p[0] * (W - 2 * m), Y = p => m + p[1] * (H - 2 * m);
+  const ctx = cv.getContext("2d"), W = cv.width, H = cv.height, m = 26, bw = Math.min(W - 2 * m, (H - 2 * m) * 1.6), X = p => W / 2 + (p[0] - 0.5) * bw, Y = p => H / 2 + (p[1] - 0.5) * bw / 1.6;
   const css = getComputedStyle(document.documentElement);
   ctx.fillStyle = css.getPropertyValue("--grass") || "#1f5f34"; ctx.fillRect(0, 0, W, H);
   ctx.lineJoin = "round"; ctx.lineCap = "round";
   ctx.beginPath(); geo.pts.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.closePath();
   const tk = n => css.getPropertyValue(n).trim(), kerb = tk("--kerb"), asph = tk("--asph"), kerbE = tk("--kerb-edge"), paint = tk("--paint");
-  ctx.strokeStyle = kerb; ctx.lineWidth = 15; ctx.stroke(); ctx.strokeStyle = asph; ctx.lineWidth = 11; ctx.stroke();
-  const bp = bridgePts(geo); if (bp) { ctx.beginPath(); bp.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.lineCap = "butt"; [[kerbE, 19], [kerb, 15], [asph, 11]].forEach(([c, w]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); }); ctx.lineCap = "round"; }
+  ctx.strokeStyle = kerb; ctx.lineWidth = 12; ctx.stroke(); ctx.strokeStyle = asph; ctx.lineWidth = 8.5; ctx.stroke();
+  const bp = bridgePts(geo); if (bp) { ctx.beginPath(); bp.forEach((p, i) => i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p))); ctx.lineCap = "butt"; [[kerbE, 16], [kerb, 12], [asph, 8.5]].forEach(([c, w]) => { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.stroke(); }); ctx.lineCap = "round"; }
   const s0 = geo.pts[0], s1 = geo.pts[2], dx = X(s1) - X(s0), dy = Y(s1) - Y(s0), dl = Math.hypot(dx, dy) || 1, nx = -dy / dl * 9, ny = dx / dl * 9; ctx.strokeStyle = paint; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(s0) - nx, Y(s0) - ny); ctx.lineTo(X(s0) + nx, Y(s0) + ny); ctx.stroke();
   const started = !!R.started, live = R.cars.filter(c => !c.out), ord = F1.order(R);
   live.slice().reverse().forEach(c => {
@@ -2987,7 +3072,7 @@ function drawTrack() {
       else if (c.redTyre && R.redGo && c.lapStart >= R.redGo - 0.01 && c.lapStart < R.redGo + 30 && ((R.sc && R.sc.red) || (rsS && c.rsDone !== R.rs.id))) { const rk = Math.round((c.lapStart - R.redGo) / 0.6), p0 = -Math.min(0.12, rk * 0.005 + 0.004), g = gridSlotN(rk + 1); f = p0 + (1 + g - p0) * pr; side = gridSideN(rk + 1) * 4 * Math.max(0, (pr - 0.9) / 0.1); }
       else f = pr; }
     const p0 = posAt(geo, f), tm = F1.team(c.tm), mine = c.tm === S().my;
-    let p = p0; if (side) { const q1 = posAt(geo, f + 0.002), ddx = X(q1) - X(p0), ddy = Y(q1) - Y(p0), dl2 = Math.hypot(ddx, ddy) || 1; p = [p0[0] + (-ddy / dl2 * side) / (W - 2 * m), p0[1] + (ddx / dl2 * side) / (H - 2 * m)]; }
+    let p = p0; if (side) { const q1 = posAt(geo, f + 0.002), ddx = X(q1) - X(p0), ddy = Y(q1) - Y(p0), dl2 = Math.hypot(ddx, ddy) || 1; p = [p0[0] + (-ddy / dl2 * side) / bw, p0[1] + (ddx / dl2 * side) / (bw / 1.6)]; }
     ctx.beginPath(); ctx.arc(X(p), Y(p), mine ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = tm.color; ctx.fill(); ctx.lineWidth = mine ? 3 : 1.5; ctx.strokeStyle = mine ? paint : tm.color2; ctx.stroke();
     if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText(n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0], X(p), Y(p) - 12); }
   });
