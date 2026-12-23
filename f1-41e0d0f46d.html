@@ -924,15 +924,22 @@ const F1 = (() => {
     if (d && d.sub) { add(-0.015 * hs * (A(d, "hic") - 82), x.W.hi); add(-0.015 * (1 - hs) * (0.4 * A(d, "lowc") + 0.3 * A(d, "brk") + 0.3 * A(d, "trac") - 82), x.W.lo); } return o; }
   // タイム t を3つに分ける。ex：区間ごとの余分（スピンなど）。sd：小さなばらつきの種（乱数は使わない）
   function secSplit(tr, t, dl, ex, sd) { const x = trSec(tr.id), r = [x.r[0], x.r[1] - x.r[0], 1 - x.r[1]], n = [1, 2, 3].map(i => sd ? hg(sd, i) * 0.05 : 0), av = (n[0] + n[1] + n[2]) / 3, o = r.map((q, i) => dl[i] + ex[i] + n[i] - av), rest = t - o[0] - o[1] - o[2]; let s = r.map((q, i) => Math.max(t * q * 0.4, rest * q + o[i])); const k = t / (s[0] + s[1] + s[2]); return s.map(y => y * k); }
-  const pitT = R => tAt(trSec(R.tr), PIT_W);
+  // ピットレーン：制限速度の区間がゴールラインの何m手前から何m先までか（OpenF1 の速度の記録から実測。無いコースは [80, 320]）。両端に分かれ道を150mずつ足す
+  const LANE_M = { 0: [248, 41], 1: [66, 376], 2: [51, 352], 3: [45, 306], 4: [157, 221], 5: [92, 301], 6: [404, 22], 7: [109, 329], 8: [101, 328], 9: [37, 382], 10: [171, 377], 11: [49, 369], 12: [117, 398], 13: [85, 368], 14: [145, 272], 15: [49, 331], 16: [46, 238], 17: [80, 319], 18: [395, 27], 19: [61, 317], 20: [52, 327], 21: [85, 335], 30: [145, 245], 31: [59, 539], 32: [178, 342], 34: [120, 453] };
+  // e：入口（ラインの手前、1周に対する割合）、W：レーンの長さ、a0：入口からラインまでの時間の割合、aP：レーンを普通の速さで通る時間の割合
+  const LNC = {}, pitLn = id => { if (LNC[id]) return LNC[id]; const m = LANE_M[id] || [80, 320], L = TRACKS[id].len * 1000, e = (m[0] + 150) / L, W = (m[0] + m[1] + 300) / L, x = trSec(id), a0 = 1 - tAt(x, 1 - e); return LNC[id] = { e, W, a0, aP: a0 + tAt(x, W - e) }; };
+  const pitT = R => pitLn(R.tr).aP;
+  // 入口から測った時間の割合 ⇔ ラインから測った位置（入口は -e）
+  const dE = (id, t) => { const a = pitLn(id).a0, x = trSec(id); return t < a ? dAt(x, 1 - a + t) - 1 : dAt(x, t - a); }, tE = (id, d) => { const a = pitLn(id).a0, x = trSec(id); return d < 0 ? tAt(x, 1 + d) - 1 + a : tAt(x, d) + a; };
   // 走っている周の区間の割合。g：ピットを除いた走りの中、f：1周の時間の中（どちらも S1・S2 の終わり）
-  function secOf(R, c) { if (c.sf && c.sf.l === c.lap) return c.sf; const tr = TRACKS[R.tr], L = c.lapEnd - c.lapStart, pv = c.pv, pit = pv ? pv.l + pv.s + (pv.w || 0) : 0, cl = Math.max(L - pit, L * 0.2), free = !R.sc && !R.vsc && c.lap > 0, ex = [0, 0, 0], sd = c.id * 1009 + c.lap * 31 + (S.round || 0) * 7919 + (S.season || 0) * 104729;
-    if (c.spL && c.spL[0] === c.lap && c.spL[1] < cl * 0.5) ex[Math.floor(hsh(sd, 9) * 3)] = c.spL[1]; const s = secSplit(tr, cl, free ? secDelta(team(c.tm), drv(c.id), tr) : [0, 0, 0], ex, free ? sd : 0), r3 = v => Math.round(v * 1e5) / 1e5;
-    return c.sf = { l: c.lap, g: [r3(s[0] / cl), r3((s[0] + s[1]) / cl)], f: [r3((L - cl + s[0]) / L), r3((L - cl + s[0] + s[1]) / L)] }; }
+  function secOf(R, c) { if (c.sf && c.sf.l === c.lap && c.sf.A != null) return c.sf; const tr = TRACKS[R.tr], L = c.lapEnd - c.lapStart, pv = c.pv, pit = pv ? pv.l + pv.s + (pv.w || 0) : 0, cl = Math.max(L - pit, L * 0.2), free = !R.sc && !R.vsc && c.lap > 0, ex = [0, 0, 0], sd = c.id * 1009 + c.lap * 31 + (S.round || 0) * 7919 + (S.season || 0) * 104729;
+    if (c.spL && c.spL[0] === c.lap && c.spL[1] < cl * 0.5) ex[Math.floor(hsh(sd, 9) * 3)] = c.spL[1]; const s = secSplit(tr, cl, free ? secDelta(team(c.tm), drv(c.id), tr) : [0, 0, 0], ex, free ? sd : 0), r3 = v => Math.round(v * 1e5) / 1e5, A = s[2] * pitLn(R.tr).a0 / (1 - trSec(R.tr).r[1]);
+    // A：入口からゴールラインまでの秒（S3 の終わりの分）。周の頭にここを通る
+    return c.sf = { l: c.lap, A: r3(A), g: [r3((A + s[0]) / cl), r3((A + s[0] + s[1]) / cl), r3(A / cl)], f: [r3((L - cl + A + s[0]) / L), r3((L - cl + A + s[0] + s[1]) / L)] }; }
   // 途中で SC・VSC になって時間が伸び縮みする前に、もう通った区間の時刻を控える
   function secMark(R, c) { if (!(c.lapEnd > c.lapStart)) return; const s = secOf(R, c), at = i => c.lapStart + s.f[i] * (c.lapEnd - c.lapStart), m = c.sm && c.sm[2] === c.lap ? c.sm : [null, null, c.lap]; [0, 1].forEach(i => { if (m[i] == null && R.t >= at(i)) m[i] = at(i); }); c.sm = m; }
   // 今の周の区間タイム（全部通ったときの見込みを含む）。n：通り終えた数
-  function secLive(R, c) { const s = secOf(R, c), m = c.sm && c.sm[2] === c.lap ? c.sm : [null, null], L = c.lapEnd - c.lapStart, a = m[0] != null ? m[0] : c.lapStart + s.f[0] * L, b = m[1] != null ? m[1] : c.lapStart + s.f[1] * L; return { s: [a - c.tot, b - a, c.lapEnd - b], n: R.t >= b ? 2 : R.t >= a ? 1 : 0 }; }
+  function secLive(R, c) { const s = secOf(R, c), m = c.sm && c.sm[2] === c.lap ? c.sm : [null, null], L = c.lapEnd - c.lapStart, a = m[0] != null ? m[0] : c.lapStart + s.f[0] * L, b = m[1] != null ? m[1] : c.lapStart + s.f[1] * L; return { s: [a - c.tot - s.A, b - a, c.lapEnd - b + s.A], n: R.t >= b ? 2 : R.t >= a ? 1 : 0 }; }
   // 線を越えたとき：終わった周のタイムと区間タイムを残し、最速と自己ベストを更新する（1周目・SC・赤旗の周はベストに数えない）
   function secDone(R, c) { if (R.sc && R.sc.red) { c.ls = null; c.sm = null; return; } const q = secLive(R, c).s, r3 = v => Math.round(v * 1000) / 1000; c.ll = r3(c.lapEnd - c.tot); c.ls = q.map(r3); c.ls[2] = r3(c.ll - c.ls[0] - c.ls[1]); c.sm = null; if (R.sc || R.vsc || c.lap < 1 || Math.min(...c.ls) <= 0) return;
     R.sb = R.sb || [null, null, null]; c.sb = c.sb || [null, null, null]; c.ls.forEach((t, i) => { if (c.sb[i] == null || t < c.sb[i]) c.sb[i] = t; if (!R.sb[i] || t < R.sb[i].t) R.sb[i] = { t, id: c.id }; }); }
@@ -940,7 +947,7 @@ const F1 = (() => {
   const secQ = (R, id, t) => { const tm = teamOf(id) || team((R.cars.find(c => c.id === id) || {}).tm); return secSplit(TRACKS[R.tr], t, secDelta(tm, drv(id), TRACKS[R.tr]), [0, 0, 0], id * 1009 + Math.round(t * 1000)); };
   // コースの各区間の中身と、自分の車の順位（車だけ。ドライバーは入れない）
   function secRank(tr, tmId) { const x = trSec(tr.id), l = S.teams.map(t => ({ id: t.id, d: secDelta(t, null, tr) })), me0 = l.find(y => y.id === tmId); return [0, 1, 2].map(i => { const b = Math.min(...l.map(y => y.d[i])), m = x.mix[i]; return { mix: m, k: m.st >= 0.5 ? "st" : m.lo >= m.hi ? "lo" : "hi", pos: l.filter(y => y.d[i] < me0.d[i] - 1e-9).length + 1, gap: me0.d[i] - b, calc: x.calc }; }); }
-  const PIT_W = 0.06, cleanLt = c => c.pv ? Math.max(c.pv.d - c.pv.l - c.pv.s - (c.pv.w || 0), c.pv.d * 0.3) : c.lt;
+  const cleanLt = c => c.pv ? Math.max(c.pv.d - c.pv.l - c.pv.s - (c.pv.w || 0), c.pv.d * 0.3) : c.lt;
   // ピットの枠はチームに1つ。R.box[チーム] = { free: 次の車が枠に着ける時刻, show: 画面で前の車が枠を出る時刻 }（どちらも線を越えた時刻に直した値）
   const BOX_T = 3.0, boxOn = () => !EQV && !(typeof process !== "undefined" && process.env && process.env.NOBOX);
   // その周の走り出しの時刻（赤旗明けの停止スタートの周だけは、線ではなくグリッドの発進）
@@ -957,14 +964,16 @@ const F1 = (() => {
     if (W && sd) { const hold = box - 0.05, h = hold * (1 - sd), dw = sd * W / (v.s + 4.5 + w), i = a + dw; /* 前の車が枠を出るまで、手前で待つ */ return { u: x < h ? x / (1 - sd) : x < h + dw ? hold : x < i ? (x - dw) / (1 - sd) : x < a + sd ? box : (x - sd) / (1 - sd), stop: x >= i && x < a + sd, wait: x >= h && x < h + dw, q, s: v.s, w }; }
     return { u: x < a ? x / (1 - sd) : x < a + sd ? box : (x - sd) / (1 - sd), stop: sd > 0 && x >= a && x < a + sd, q, s: v.s };
   }
-  // コース上の位置（距離の割合）。コーナーでは遅く、ストレートでは速く進む
-  function lapPos(R, c) { const x = trSec(R.tr), p = clamp((R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1), 0, 1); if (c.out || c.fin || !(c.lapEnd > c.lapStart)) return p; let z = p, a = 0;
-    if (c.pv) { const k = pitPos(R, c); if (k) return k.u * PIT_W; a = pitT(R); const q = Math.min(0.9, (a * cleanLt(c) + c.pv.l + c.pv.s + (c.pv.w || 0)) / c.pv.d); z = a + (1 - a) * (p - q) / (1 - q); }
-    const g = secOf(R, c).g, r = x.r; return dAt(x, z < g[0] ? a + (z - a) / (g[0] - a) * (r[0] - a) : z < g[1] ? r[0] + (z - g[0]) / (g[1] - g[0]) * (r[1] - r[0]) : r[1] + (z - g[1]) / (1 - g[1]) * (1 - r[1])); }
+  // コース上の位置（ゴールラインから測った距離の割合。入口からラインまではマイナス）。コーナーでは遅く、ストレートでは速く進む。raw：最後の周の伸ばしを入れない
+  function lapPos(R, c, raw) { const n = pitLn(R.tr), r = trSec(R.tr).r, p = clamp((R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1), 0, 1); if (c.out || c.fin || !(c.lapEnd > c.lapStart)) return p - n.e; let z = p, a = 0, w = p; const G = secOf(R, c).g;
+    if (c.pv) { const k = pitPos(R, c); if (k) return k.u * n.W - n.e; a = n.aP; const q = Math.min(0.9, (a * cleanLt(c) + c.pv.l + c.pv.s + (c.pv.w || 0)) / c.pv.d); w = (p - q) / (1 - q); z = a + (1 - a) * w; }
+    const K = c.pv ? [[a, a]] : [[0, 0], [G[2], n.a0]]; K.push([G[0], n.a0 + r[0]], [G[1], n.a0 + r[1]], [1, 1]); let i = 1; while (i < K.length - 1 && z >= K[i][0]) i++; const A = K[i - 1], B = K[i];
+    // 最後の周だけは、チェッカーのあるゴールラインまで走りきる
+    return dE(R.tr, A[1] + (z - A[0]) / ((B[0] - A[0]) || 1) * (B[1] - A[1])) + (!raw && c.lap === R.laps - 1 ? n.e * w : 0); }
   // 同じ位置を、ふつうに走ったときの時間の割合に直したもの（前後の差の秒数はこちらで測る）
-  const lapFrac = (R, c) => c.out || c.fin ? lapPos(R, c) : tAt(trSec(R.tr), lapPos(R, c));
-  // スタートの周：止まった所から加速する
-  const goPos = (R, p) => { const k = 0.08; return dAt(trSec(R.tr), (p < k ? p * p / (2 * k) : p - k / 2) / (1 - k / 2)); };
+  const lapFrac = (R, c) => c.out || c.fin ? clamp((R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1), 0, 1) : tE(R.tr, lapPos(R, c, 1));
+  // 停止スタートの周：グリッド g から加速して、入口（最後の周ならライン）まで
+  const goPos = (R, g, p, last) => { const k = 0.08, n = pitLn(R.tr), end = last ? 1 : 1 - n.e, h = dAt(trSec(R.tr), (p < k ? p * p / (2 * k) : p - k / 2) / (1 - k / 2) * (last ? 1 : 1 - n.a0)); return g * (1 - h / end) + h; };
   // 画面に出す順位：コース上で今どこにいるか（計算用の order は線を越えたときだけ変わる）
   const liveOrder = R => { const o = order(R); if (!R.started || R.finished || R.flag || (R.sc && R.sc.red) || o.some(c => !c.out && c.lap === 0)) return o; const live = o.filter(c => !c.out), i = new Map(o.map((c, k) => [c, k])), v = new Map(live.map(c => [c, c.lap + lapFrac(R, c)])); return live.sort((a, b) => v.get(b) - v.get(a) || i.get(a) - i.get(b)).concat(o.filter(c => c.out)); };
   const order = R => R.cars.filter(c => !c.out).sort((a, b) => (b.fin - a.fin) || b.lap - a.lap || (a.fin ? a.finT - b.finT : a.tot - b.tot) || a.grid - b.grid).concat(R.cars.filter(c => c.out).sort((a, b) => b.lap - a.lap));
@@ -2390,7 +2399,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { trSec, dAt, secOf, secLive, secQ, secRank, secDelta, lapPos, goPos, boxAhead, PIT_W, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { trSec, dAt, secOf, secLive, secQ, secRank, secDelta, lapPos, goPos, pitLn, tE, boxAhead, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -3211,12 +3220,12 @@ const SEQ = { form: 0.8, light: 0.9, out: 0.7 };
 // ピットの枠は1つ：2台続けて入ると後ろの車が待つ
 const boxNote = (R, both) => { if (!R.started || R.finished || R.sc && R.sc.red) return ""; const x = F1.boxAhead(R, S().my, both); return x ? `<p class="small warnc" style="margin:6px 0">{i:warn} ピットの枠は1つ。${both ? "次の周は2台とも入る予定で" : "次の周に2台とも入れると"}、${esc(F1.drv(x.id).name)} が約${x.w.toFixed(1)}秒待つ${both ? "。片方を1周ずらせば待たない" : ""}</p>` : ""; };
 const pitTag = (R, c) => F1.pitPos(R, c) ? ' <span class="tag gold">PIT</span>' : "";
-// ピットレーン：開始線のすぐ後から1周の6%分、コースの横に並べる。広く空いている側に置く
+// ピットレーン：ゴールラインの手前の入口から先の出口まで、コースの横に並べる（長さと位置は実測）。広く空いている側に置く
 function pitLane(g, bw) {
-  if (g.lane) return g.lane; const N = 48, px = f => { const p = posAt(g, f); return [p[0] * bw, p[1] * bw / 1.6]; }, H = bw / 1.6;
-  const mkL = sd => { let a = []; for (let i = 0; i <= N; i++) { const t = i / N, f = t * F1.PIT_W, p = px(f), b = px(f - 0.006), c = px(f + 0.006), dx = c[0] - b[0], dy = c[1] - b[1], l = Math.hypot(dx, dy) || 1, r = Math.min(1, t / 0.14, (1 - t) / 0.14), o = 15 * r * r * (3 - 2 * r) * sd; a.push([p[0] - dy / l * o, p[1] + dx / l * o, -dy / l * sd, dx / l * sd]); }
+  if (g.lane) return g.lane; const N = 48, q = F1.pitLn(g.tr), px = f => { const p = posAt(g, f); return [p[0] * bw, p[1] * bw / 1.6]; }, H = bw / 1.6;
+  const mkL = sd => { let a = []; for (let i = 0; i <= N; i++) { const t = i / N, f = t * q.W - q.e, p = px(f), b = px(f - 0.006), c = px(f + 0.006), dx = c[0] - b[0], dy = c[1] - b[1], l = Math.hypot(dx, dy) || 1, r = Math.min(1, t / 0.14, (1 - t) / 0.14), o = 15 * r * r * (3 - 2 * r) * sd; a.push([p[0] - dy / l * o, p[1] + dx / l * o, -dy / l * sd, dx / l * sd]); }
     for (let k = 0; k < 3; k++) a = a.map((p, i) => i && i < N ? [(a[i - 1][0] + 2 * p[0] + a[i + 1][0]) / 4, (a[i - 1][1] + 2 * p[1] + a[i + 1][1]) / 4, p[2], p[3]] : p); return a; };
-  const far = []; for (let f = F1.PIT_W + 0.03; f < 0.97; f += 0.004) far.push(px(f));
+  const far = []; for (let f = q.W - q.e + 0.03; f < 0.97 - q.e; f += 0.004) far.push(px(f));
   const room = a => Math.min(...a.slice(8, N - 7).map(p => Math.min(p[0] + 20, bw + 20 - p[0], p[1] + 20, H + 20 - p[1], ...far.map(q => Math.hypot(q[0] - p[0], q[1] - p[1])))));
   const A = mkL(1), B = mkL(-1), ra = Math.min(60, room(A)), rb = Math.min(60, room(B)); return g.lane = { pts: ra >= rb ? A : B, room: Math.max(ra, rb) };
 }
@@ -3238,10 +3247,10 @@ function drawTrack() {
   live.slice().reverse().forEach(c => {
     let f = 0;
     let side = 0, pit = null;
-    if (!started) { f = gridSlot(c); side = gridSide(c) * 4; } else if (c.fin) f = 0.02 + ord.indexOf(c) * 0.002; else if (R.sc && R.sc.red && c.redTyre === R.sc.red && R.t < c.lapStart) f = -Math.min(0.12, (c.lapStart - R.redGo) / 0.6 * 0.005 + 0.004); else { const pr = Math.max(0, Math.min(0.999, (R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1)));
+    if (!started) { f = gridSlot(c); side = gridSide(c) * 4; } else if (c.fin) f = Math.min(0.02 + ord.indexOf(c) * 0.002, (c.lap >= R.laps ? 0 : -F1.pitLn(R.tr).e) + (R.t - c.lapEnd) / F1.TRACKS[R.tr].base); else if (R.sc && R.sc.red && c.redTyre === R.sc.red && R.t < c.lapStart) { const q = -Math.min(0.12, (c.lapStart - R.redGo) / 0.6 * 0.005 + 0.004), en = -F1.pitLn(R.tr).e; f = q <= en ? q : Math.min(q, en + Math.max(0, R.t - c.tot) / F1.TRACKS[R.tr].base); } else { const pr = Math.max(0, Math.min(0.999, (R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1)));
       const rsS = R.rs && R.rs.standing && R.rs.go;
-      if (c.lap === 0 && !(R.rs && R.rs.standing)) { const g = gridSlot(c); f = g + (1 - g) * F1.goPos(R, pr); side = gridSide(c) * 4 * Math.max(0, 1 - pr / 0.06); }
-      else if (rsS && c.rsDone === R.rs.id && c.lap === c.rsAt) { const n = R.rs.pos[c.id] || 20, g = gridSlotN(n); if (R.t < c.lapStart) { f = g; side = gridSideN(n) * 4; } else { f = g + (1 - g) * F1.goPos(R, pr); side = gridSideN(n) * 4 * Math.max(0, 1 - pr / 0.06); } }
+      if (c.lap === 0 && !(R.rs && R.rs.standing)) { const g = gridSlot(c); f = F1.goPos(R, g, pr, R.laps === 1); side = gridSide(c) * 4 * Math.max(0, 1 - pr / 0.06); }
+      else if (rsS && c.rsDone === R.rs.id && c.lap === c.rsAt) { const n = R.rs.pos[c.id] || 20, g = gridSlotN(n); if (R.t < c.lapStart) { f = g; side = gridSideN(n) * 4; } else { f = F1.goPos(R, g, pr, c.lap === R.laps - 1); side = gridSideN(n) * 4 * Math.max(0, 1 - pr / 0.06); } }
       else if (c.redTyre && R.redGo && c.lapStart >= R.redGo - 0.01 && c.lapStart < R.redGo + 30 && ((R.sc && R.sc.red) || (rsS && c.rsDone !== R.rs.id))) { const rk = Math.round((c.lapStart - R.redGo) / 0.6), p0 = -Math.min(0.12, rk * 0.005 + 0.004), g = gridSlotN(rk + 1); f = p0 + (1 + g - p0) * pr; side = gridSideN(rk + 1) * 4 * Math.max(0, (pr - 0.9) / 0.1); }
       else { f = F1.lapPos(R, c); pit = F1.pitPos(R, c); } }
     const p0 = posAt(geo, f), tm = F1.team(c.tm), mine = c.tm === S().my;
