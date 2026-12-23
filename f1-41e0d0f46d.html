@@ -871,16 +871,26 @@ const F1 = (() => {
   const carAt = (R, id) => R.cars.find(c => c.id === id);
   // 周の中のどこにいるか（0〜1）。ピットに入った周は、線のすぐ後のレーン（1周の PIT_W）だけ遅く、箱の前で止まる。割合で持つので、途中で SC が出て時間が伸び縮みしても位置は飛ばない
   // 止まる時間は画面で見えるように 4.5 秒足し、その分レーンを走る時間を縮める（ピットにいる合計は同じ）
-  const PIT_W = 0.06, cleanLt = c => c.pv ? Math.max(c.pv.d - c.pv.l - c.pv.s, c.pv.d * 0.3) : c.lt;
+  const PIT_W = 0.06, cleanLt = c => c.pv ? Math.max(c.pv.d - c.pv.l - c.pv.s - (c.pv.w || 0), c.pv.d * 0.3) : c.lt;
+  // ピットの枠はチームに1つ。R.box[チーム] = { free: 次の車が枠に着ける時刻, show: 画面で前の車が枠を出る時刻 }（どちらも線を越えた時刻に直した値）
+  const BOX_T = 3.0, boxOn = () => !EQV && !(typeof process !== "undefined" && process.env && process.env.NOBOX);
+  // その周の走り出しの時刻（赤旗明けの停止スタートの周だけは、線ではなくグリッドの発進）
+  const boxT0 = (R, c) => !R.sc && !R.vsc && R.rs && R.rs.standing && R.rs.go && c.rsDone !== R.rs.id ? R.rs.go + ((R.rs.pos[c.id] || 20) - 1) * 0.25 : c.lapEnd;
+  const boxWait = (R, c) => { const b = boxOn() && R.box && R.box[c.tm]; return b && b.id !== c.id ? Math.max(0, b.free - boxT0(R, c)) : 0; };
+  function boxUse(R, c, s, w) { if (!boxOn()) return 0; R.box = R.box || {}; const b = R.box[c.tm], t = boxT0(R, c), all = s + 4.5 + w, W = b && b.id !== c.id ? clamp(b.show - t, w, Math.max(w, all - 1.5)) : 0; R.box[c.tm] = { id: c.id, free: t + w + s + BOX_T, show: t + all }; return W; }
+  // 自分の2台が次に線を越えたとき続けて入ると、後ろの車が何秒待つか。both：2台とも入る指示・予定のときだけ
+  function boxAhead(R, tmId, both) { if (!boxOn()) return null; const l = R.cars.filter(c => c.tm === tmId && !c.out && !c.fin).sort((a, b) => a.lapEnd - b.lapEnd); if (l.length < 2) return null; const [a, b] = l, goes = c => { const nx = c.plan.stops[c.stopsDone]; return !!c.pitReq || !!(nx && c.lap + 1 >= nx.lap); }; if (both && !(goes(a) && goes(b))) return null;
+    const tm = team(tmId), crew = tm.staff.crew.skill + (fl(tm, "pit") - 1) * 0.8 + moraleB(tm) * 4, w = 2.1 + (100 - crew) * 0.025 + BOX_T - (b.lapEnd - a.lapEnd); return w >= 0.5 ? { first: a.id, id: b.id, w } : null; }
   function pitPos(R, c) {
     if (!c.pv || c.out || c.fin || !(c.lapEnd > c.lapStart)) return null;
-    const v = c.pv, p = clamp((R.t - c.lapStart) / (c.lapEnd - c.lapStart), 0, 1), P = PIT_W * cleanLt(c) + v.l + v.s, q = Math.min(0.9, P / v.d); if (p >= q) return null;
-    const box = 0.3 + 0.45 * (S.teams.findIndex(t => t.id === c.tm) / Math.max(1, S.teams.length - 1)), sd = v.s ? Math.min(0.6, (v.s + 4.5) / P) : 0, x = p / q, a = box * (1 - sd);
+    const v = c.pv, w = v.w || 0, W = v.W || 0, p = clamp((R.t - c.lapStart) / (c.lapEnd - c.lapStart), 0, 1), P = PIT_W * cleanLt(c) + v.l + v.s + w, q = Math.min(0.9, P / v.d); if (p >= q) return null;
+    const box = 0.3 + 0.45 * (S.teams.findIndex(t => t.id === c.tm) / Math.max(1, S.teams.length - 1)), sd = v.s ? Math.min(W ? 0.75 : 0.6, (v.s + 4.5 + w) / P) : 0, x = p / q, a = box * (1 - sd);
+    if (W && sd) { const hold = box - 0.05, h = hold * (1 - sd), dw = sd * W / (v.s + 4.5 + w), i = a + dw; /* 前の車が枠を出るまで、手前で待つ */ return { u: x < h ? x / (1 - sd) : x < h + dw ? hold : x < i ? (x - dw) / (1 - sd) : x < a + sd ? box : (x - sd) / (1 - sd), stop: x >= i && x < a + sd, wait: x >= h && x < h + dw, q, s: v.s, w }; }
     return { u: x < a ? x / (1 - sd) : x < a + sd ? box : (x - sd) / (1 - sd), stop: sd > 0 && x >= a && x < a + sd, q, s: v.s };
   }
   function lapFrac(R, c) {
     const p = clamp((R.t - c.lapStart) / ((c.lapEnd - c.lapStart) || 1), 0, 1); if (!c.pv || c.out || c.fin) return p;
-    const k = pitPos(R, c); if (k) return k.u * PIT_W; const q = Math.min(0.9, (PIT_W * cleanLt(c) + c.pv.l + c.pv.s) / c.pv.d); return PIT_W + (1 - PIT_W) * (p - q) / (1 - q);
+    const k = pitPos(R, c); if (k) return k.u * PIT_W; const q = Math.min(0.9, (PIT_W * cleanLt(c) + c.pv.l + c.pv.s + (c.pv.w || 0)) / c.pv.d); return PIT_W + (1 - PIT_W) * (p - q) / (1 - q);
   }
   // 画面に出す順位：コース上で今どこにいるか（計算用の order は線を越えたときだけ変わる）
   const liveOrder = R => { const o = order(R); if (!R.started || R.finished || R.flag || (R.sc && R.sc.red) || o.some(c => !c.out && c.lap === 0)) return o; const live = o.filter(c => !c.out), i = new Map(o.map((c, k) => [c, k])), v = new Map(live.map(c => [c, c.lap + lapFrac(R, c)])); return live.sort((a, b) => v.get(b) - v.get(a) || i.get(a) - i.get(b)).concat(o.filter(c => c.out)); };
@@ -938,7 +948,7 @@ const F1 = (() => {
   const tlog = (R, k, o) => { (R.tl = R.tl || []).push(Object.assign({ k, l: Math.max(1, R.lap) }, o)); };
   function crossLine(R, c) {
     const tr = TRACKS[R.tr];
-    c.pv = null; let pvL = 0, pvS = 0;
+    c.pv = null; let pvL = 0, pvS = 0, pvW = 0, pvD = 0;
     c.lap++; c.age++; c.tot = c.lapEnd; if (c.unlapping) { c.unlapping = false; c.lap++; }
     { const g = R.lg = R.lg || {}, a = g[c.id] = g[c.id] || []; while (a.length < c.lap - 1) a.push(null); a[c.lap - 1] = Math.round(c.tot * 10) / 10; if (["S", "M", "H"].includes(c.comp) && c.age > TYRE[c.comp].life / (tr.wear * S.regs.wear)) c.over = (c.over || 0) + 1; }
     if (c.lap > 0 && c.lt > 0 && c.lt < c.best) c.best = c.lt;
@@ -979,10 +989,11 @@ const F1 = (() => {
     if (c.tm === S.my && S.pitStop !== false && !c.pitReq) { const nx = c.plan.stops[c.stopsDone]; if (nx && nx.lap - 1 === c.lap && c.warnedStop !== c.stopsDone + ":" + nx.lap) { c.warnedStop = c.stopsDone + ":" + nx.lap; R.alerts.push({ k: "pitsoon", id: c.id }); } }
     if (c.cover && !c.pitReq) { const o = R.cars.find(x => x.id === c.cover.id); if (!o || o.out) c.cover = null; else if (o.pits > c.cover.pits) { c.pitReq = c.cover.comp || nextComp(c); say(R, "{i:swap} L" + c.lap + " " + d.name + "：" + drv(o.id).name + " のピットに合わせて入る", true); c.cover = null; } }
     // ピット
-    let pitTo = null;
+    let pitTo = null; const byReq = !!c.pitReq;
     if (c.pitReq) { pitTo = c.pitReq; c.pitReq = null; }
     else { const nx = c.plan.stops[c.stopsDone]; if (nx && c.lap >= nx.lap) pitTo = nx.comp; else if (nx && (R.sc || R.vsc) && c.plan.sc === "wait" && c.lap >= (c.plan.scFrom || 10) && c.lap - c.lastPit > 4 && R.laps - c.lap > 5) { pitTo = nx.comp; c.scPit = true; if (c.tm === S.my) say(R, "{i:sc} L" + c.lap + " " + d.name + "：待っていた SC。予定を前倒しして入る", true); } if (c.autoReact) pitTo = aiReact(R, c, pitTo); }
     let extra = c.spin || 0; c.spin = 0;
+    if (pitTo && !byReq && (c.tm !== S.my || c.autoReact) && !R.sc && !R.vsc && R.wet < 0.05 && ["S", "M", "H"].includes(c.comp) && c.stackLap !== c.lap - 1 && R.laps - c.lap > 3 && boxWait(R, c) > 1.5) { pitTo = null; c.stackLap = c.lap; R.stackDly = (R.stackDly || 0) + 1; if (c.tm === S.my) say(R, "{i:wrench} L" + c.lap + " " + d.name + "：同僚が作業中なので、ピットを1周遅らせる", true); }
     let parkNow = false;
     if (R.sc && R.sc.red && c.redTyre !== R.sc.red) {
       c.redTyre = R.sc.red; parkNow = true;
@@ -998,15 +1009,15 @@ const F1 = (() => {
     }
     if (pitTo && R.laps - c.lap >= 1) {
       const crew = tm.staff.crew.skill + (fl(tm, "pit") - 1) * 0.8 + (tm.nat === tr.c ? 5 : 0) + moraleB(tm) * 4, stat = 1.9 + (100 - crew) * 0.025 + Math.abs(gauss()) * 0.25, err = rnd() < 0.003 ? ri(8, 15) : rnd() < 0.02 + Math.max(0, 100 - crew) * 0.0014 ? ri(2, 7) : 0;
-      const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err; extra += loss; pvL += loss - stat - err; pvS += stat + err; tlog(R, "pit", { id: c.id, l: c.lap, to: pitTo, s: r1(loss), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }); pitIncident(R, c, tm, d, tr, crew);
+      const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err, bw = boxWait(R, c); extra += loss + bw; pvL += loss - stat - err; pvS += stat + err; pvW = bw; pvD = boxUse(R, c, stat + err, bw); { const o = { id: c.id, l: c.lap, to: pitTo, s: r1(loss + bw), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }; if (bw >= 0.1) o.w = r1(bw); tlog(R, "pit", o); } pitIncident(R, c, tm, d, tr, crew);
       if (c.sets && !setsLeft(c.sets, pitTo)) { const alt = (["I", "W"].includes(pitTo) ? ["I", "W"] : ["M", "H", "S"]).find(z => setsLeft(c.sets, z)); say(R, "{i:warn} " + d.name + "：" + TYRE[pitTo].n + "のセットが残っていない" + (alt ? " → " + TYRE[alt].n : ""), c.tm === S.my); if (alt) pitTo = alt; }
       const setAge = c.sets ? (takeSet(c.sets, pitTo) || 0) : 0;
       if (c.tm !== S.my && S.rivalStop !== false) { const ord = order(R), i = ord.indexOf(c); [ord[i - 1], ord[i + 1]].forEach((m, j) => { if (m && m.tm === S.my && !m.out && !m.fin && !m.pitReq && !m.cover && m.lap - m.lastPit > 3 && Math.abs(m.tot - c.tot) < 5 && R.laps - m.lap > 3) R.alerts.push({ k: "rivalpit", id: m.id, who: c.id, rel: j === 0 ? "後ろ" : "前" }); }); }
       c.saidTyre = false; if (c.dw) { R.dwSum = (R.dwSum || 0) + c.dw; R.dwN = (R.dwN || 0) + 1; } c.dw = 0; c.saidDirty = false; c.comp = pitTo; c.age = setAge; c.pits++; c.lastPit = c.lap; if (!c.used.includes(pitTo)) c.used.push(pitTo);
       if (c.plan.stops[c.stopsDone] && (c.lap >= c.plan.stops[c.stopsDone].lap - 6 || c.scPit)) c.stopsDone++; c.scPit = false;
-      say(R, "{i:wrench} L" + c.lap + " " + d.name + " ピットイン → " + TYRE[pitTo].n + "（作業" + (stat + err).toFixed(1) + "秒" + (err ? "・作業ミス" : "") + "）", c.tm === S.my);
+      say(R, "{i:wrench} L" + c.lap + " " + d.name + " ピットイン → " + TYRE[pitTo].n + "（作業" + (stat + err).toFixed(1) + "秒" + (err ? "・作業ミス" : "") + (bw >= 0.1 ? "・前の同僚の作業を" + bw.toFixed(1) + "秒待った" : "") + "）", c.tm === S.my);
     }
-    if (c.sg && !R.sc && !R.vsc) { c.sg = false; extra += tr.pit * 0.9 + 10; pvL += tr.pit * 0.9; pvS += 10; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：10秒ストップ・ゴーを消化（ピットで10秒止まる）", c.tm === S.my); }
+    if (c.sg && !R.sc && !R.vsc) { c.sg = false; { const bw = boxWait(R, c); extra += tr.pit * 0.9 + 10 + bw; pvW = bw; pvD = boxUse(R, c, 10, bw); } pvL += tr.pit * 0.9; pvS += 10; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：10秒ストップ・ゴーを消化（ピットで10秒止まる）", c.tm === S.my); }
     if (c.dt && !R.sc && !R.vsc) { c.dt = false; extra += tr.pit * 0.9; pvL += tr.pit * 0.9; say(R, "{i:wrench} L" + c.lap + " " + d.name + "：ドライブスルーペナルティを消化（ピットレーンを通る）", c.tm === S.my); }
     // 大雨（立ち水）をインターで走る：アクアプレーニングでスピン・クラッシュ（実際は大雨区間の約33%で誰かが起こしている）。古いインター・雨が苦手なほど危ない
     if (c.comp === "I" && R.wet >= 0.75 && !R.sc && !R.vsc && c.lastPit !== c.lap && !(R.rs && R.rs.go && R.t < R.rs.go + 1)) { const mineA = c.tm === S.my, risk = AQ_K * (R.wet - 0.7) / 0.1 * (1 + c.age / 30) * (1.4 - d.wet / 100);
@@ -1089,7 +1100,7 @@ const F1 = (() => {
       return;
     }
     c.qOff = R.sc ? extra : 0; c.lt = end - c.lapEnd; c.lapStart = c.lapEnd; c.lapEnd = end; if (stand) { c.lapStart = stand; c.lt = end - stand; }
-    if (pvL) c.pv = { d: c.lt, l: pvL, s: pvS };
+    if (pvL) { c.pv = { d: c.lt, l: pvL, s: pvS }; if (pvW || pvD) { c.pv.w = pvW; c.pv.W = pvD; } }
     if (isLeader(R, c)) { leaderLap(R); if (scLead && !R.sc && R.rs && R.rs.lap === R.lap) { c.rsDone = R.rs.id; c.rsAt = c.lap; const dl = rsDelta(R, c, true); if (R.rs.go) c.lapStart = R.rs.go + ((R.rs.pos[c.id] || 1) - 1) * 0.25; c.lapEnd = c.lapStart + ltRace + dl; c.lt = c.lapEnd - c.lapStart; } }
   }
   const isLeader = (R, c) => R.cars.filter(x => !x.out).every(x => x === c || x.lap < c.lap || (x.lap === c.lap && x.tot > c.tot));
@@ -1357,6 +1368,7 @@ const F1 = (() => {
       tl.filter(x => x.id === id && x.k === "spin").forEach(x => { const a = at(id, x.l - 1), b = at(id, x.l + 1), n = lostTo(x); add(x.l, x.w + "で " + x.s + " 秒失った" + (b > a ? "（P" + a + " → P" + b + "）" : "") + tail(x, n), 1 + x.s / 4 + n + Math.max(0, b - a), false); });
       tl.filter(x => x.id === id && x.k === "pen").forEach(x => { const n = lostTo(x); add(x.l, "ペナルティ（" + x.w + "）" + tail(x, n), 2 + n, false); });
       tl.filter(x => x.id === id && x.k === "pit").forEach(x => { if (x.e) { const n = lostTo({ l: x.l, s: x.e }); add(x.l, "ピット作業のミスで " + x.e + " 秒失った" + tail(x, n), 1.5 + x.e / 4 + n, false); }
+        if (x.w >= 1) { const n = lostTo({ l: x.l, s: x.w }); add(x.l, "2台が続けて入り、前の同僚の作業を " + x.w + " 秒待った" + tail(x, n), 1 + x.w / 4 + n, false); }
         if (x.n) add(x.l, (x.n === "sc" ? "セーフティカー" : "VSC") + "の間にピットに入れて、約" + Math.round(tr.pit * (x.n === "sc" ? 0.5 : 0.4)) + "秒得をした", 3, true);
         const s = neu.find(y => y.k !== "red" && y.l > x.l && y.l - x.l <= 4); if (!x.n && s) add(x.l, "ピットに入った " + (s.l - x.l) + " 周後に " + (s.k === "sc" ? "セーフティカー" : "VSC") + "。待てた車より不利になった", 3, false);
         // アンダーカット・オーバーカット：5秒以内の相手と、両方が止まる前と後で並びが変わったか
@@ -2305,7 +2317,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { PIT_W, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { boxAhead, PIT_W, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2489,7 +2501,7 @@ function helpPage() {
   modal(`<h3>遊び方</h3><p class="small muted">F1チームの代表として、レースの戦略・マシン開発・お金とドライバーのやりくりで、何シーズンもかけて頂点を目指す。1シーズンは現実と同じ24戦前後。GPの契約しだいで毎年増えたり減ったりする（チーム画面の「名前・セーブ」で目安を16戦・20戦にもできる）。</p>
     ${sec("1. 始め方", ["既存の11チームから選ぶか、12チーム目として新規参入する。", "チームは「マシンの速さ」「開発力」「予算」がばらばら。初めてなら中位〜上位のチームが遊びやすい。", "ドライバーを2人選ぶ。速さが一番効くが、タイヤ管理・冷静さ・雨の強さも結果に出る。"])}
     ${sec("2. 1戦の流れ（{i:home} ホーム）", ["<b>フリー走行</b>（飛ばしてもよい）：ロングランでタイヤの減り方を測ると、その週末の戦略の見積もりが正確になる。使ったタイヤは中古として残る。", "<b>予選</b>：Q1・Q2・Q3 のタイヤを選ぶ。上位ほど前からスタート。", "<b>決勝</b>（{i:flag} レース）：スタート前に「戦略」でスタートのタイヤとピットの予定を決めて「{i:play} スタート」。", "<b>スプリント週末</b>（1年目は6戦、2年目から10戦）：練習は1回だけ。土曜に短いレースがあり、上位8台に8〜1点。どの戦かは「順位 → カレンダー」に出る。"])}
-    ${sec("3. レース中", ["「指示」でペースを変える：攻める（速いがタイヤが減る）／普通／タイヤを守る／燃料セーブ。", "「次の周でピット」で予定外のピットもできる。セーフティカー中はピットの損失が半分。", "タイヤには「崖」がある。寿命を越えるとどんどん遅くなるので、その前に替えるのが基本。", "ドライバーの無線や、すぐ前後の車のピットで自動で一時停止する（設定で切れる）。", "「最後まで」で残りを一気に進められる（判断は戦略とおまかせになる）。"])}
+    ${sec("3. レース中", ["「指示」でペースを変える：攻める（速いがタイヤが減る）／普通／タイヤを守る／燃料セーブ。", "「次の周でピット」で予定外のピットもできる。セーフティカー中はピットの損失が半分。", "ピットの枠はチームに1つ。2台が約5.5秒より近い間隔で入ると、後ろの車は前の作業が終わるまで待つ。", "タイヤには「崖」がある。寿命を越えるとどんどん遅くなるので、その前に替えるのが基本。", "ドライバーの無線や、すぐ前後の車のピットで自動で一時停止する（設定で切れる）。", "「最後まで」で残りを一気に進められる（判断は戦略とおまかせになる）。"])}
     ${sec("4. マシン開発（{i:wrench} マシン）", ["「開発の発注」で空力・シャシーのパーツを作る。届いたら「使うパーツ」で選ぶ。コースに合わせて付け替えられる。", "新しいパーツの数値は予測値。走らせると本当の値が分かる（外れることもある）。", "開発はお金に加えて、シーズンの<b>予算上限</b>（使える額の上限）も消費する。", "大きな規則変更が予告されたら、来年の車の開発にいつ切り替えるかが勝負どころ。"])}
     ${sec("5. チーム運営（{i:user} チーム）", ["ドライバーの契約・育成（F2のジュニア）・スタッフの引き抜き・お金の確認。", "<b>施設</b>：風洞・工場・シミュレーター・ピット練習場などをレベル10まで上げられる。費用は4年に分けて予算上限に入る（2026年の規則と同じ考え方）。車の開発と上限を取り合う。", "<b>士気</b>：勝つ・順位を大きく上げると上がり、リタイアで下がる。高いとピットが速く、開発が伸び、ミスが減る。"])}
     ${sec("ドライバーの能力（22項目）", ["<b>運転</b>：一発の速さ＝予選／ロングラン＝決勝の周回／低速コーナー・ブレーキング・トラクション＝低速の多いコース／高速コーナー＝高速の多いコース／タイヤ管理＝タイヤの減り／エネルギー管理＝電気の配分と燃料（パワーの効くコースと燃料セーブ中）／雨／正確さ＝壁に当てない・トラックリミット（市街地で大事）", "<b>バトル</b>：攻め＝抜く／守り＝抜かれない・終盤のブロック／スタート＝1周目の加速／位置取り＝1周目と競り合いで接触しない", "<b>メンタル</b>：冷静さ＝焦ってのミス・フライング／集中力＝レース後半のミス／安定感＝毎周のタイムのぶれ／攻撃性＝抜きやすいが接触も増える（両刃）／チームプレー＝チームオーダーに従う（低いと無視することがある）", "<b>技術・体</b>：フィードバック＝フリー走行の測定の正確さ・セッティング・マシン開発／適応力＝初めて走るコースと規則変更の年／体力＝暑いレースとレース後半", "<b>隠れた能力</b>：大舞台＝地元GPと最後の3戦で速くなる（遅くなる）／プロ意識＝伸び方と衰え方。F1 で走るほど幅が狭まる", "速さ（総合）は運転の6項目の平均。性格（チームプレー・攻撃性・隠れた能力）はほとんど変わらない。"])}
@@ -3021,7 +3033,7 @@ function fuelLeft(R, c) { const tr = F1.TRACKS[R.tr]; return c.fuel - (R.laps - 
 function drawCtls() {
   const R = S().race, box = $("#ctls"); if (!R || !box) return;
   const tr = F1.TRACKS[R.tr], mine = R.cars.filter(c => c.tm === S().my), started = !!R.started;
-  box.innerHTML = (R.started ? `<div class="card" style="padding:6px 10px"><div class="row" style="margin-bottom:4px"><b style="font-size:16px">残り ${Math.max(0, R.laps - R.lap)} 周</b><span class="small muted">（L${Math.min(R.laps, R.lap + 1)} / ${R.laps}）</span></div>${mine.length ? cliffLine(R, mine[0]) : ""}</div>` : raceData(R)) + mine.map(c => {
+  box.innerHTML = (R.started ? `<div class="card" style="padding:6px 10px"><div class="row" style="margin-bottom:4px"><b style="font-size:16px">残り ${Math.max(0, R.laps - R.lap)} 周</b><span class="small muted">（L${Math.min(R.laps, R.lap + 1)} / ${R.laps}）</span></div>${mine.length ? cliffLine(R, mine[0]) : ""}${boxNote(R, true)}</div>` : raceData(R)) + mine.map(c => {
     const d = F1.drv(c.id), T = F1.TYRE[c.comp], life = F1.estLife(c.comp, tr, c.est, F1.PACE[c.pace].w), nx = c.plan.stops[c.stopsDone];
     if (c.out) return `<div class="card"><b>${esc(d.name)}</b> <span class="bad">リタイア（${esc(c.why)}）</span></div>`;
     if (c.fin) return `<div class="card"><b>${esc(d.name)}</b> チェッカー</div>`;
@@ -3111,6 +3123,8 @@ const gridSide = c => ((c.grid - 1) & 1 ? 1 : -1);
 const gridSlotN = n => { const i = n - 1; return -((i >> 1) * 0.011 + (i & 1 ? 0.005 : 0) + 0.004); }, gridSideN = n => ((n - 1) & 1 ? 1 : -1);
 // スタート演出の進み（秒）：グリッドに並んで 0.8・ライト点灯 0.9 ずつ 5 つ・消灯までの間 U.seq.hold・消灯の表示 0.7（フォーメーションラップは 2026-11-05 に外した）
 const SEQ = { form: 0.8, light: 0.9, out: 0.7 };
+// ピットの枠は1つ：2台続けて入ると後ろの車が待つ
+const boxNote = (R, both) => { if (!R.started || R.finished || R.sc && R.sc.red) return ""; const x = F1.boxAhead(R, S().my, both); return x ? `<p class="small warnc" style="margin:6px 0">{i:warn} ピットの枠は1つ。${both ? "次の周は2台とも入る予定で" : "次の周に2台とも入れると"}、${esc(F1.drv(x.id).name)} が約${x.w.toFixed(1)}秒待つ${both ? "。片方を1周ずらせば待たない" : ""}</p>` : ""; };
 const pitTag = (R, c) => F1.pitPos(R, c) ? ' <span class="tag gold">PIT</span>' : "";
 // ピットレーン：開始線のすぐ後から1周の6%分、コースの横に並べる。広く空いている側に置く
 function pitLane(g, bw) {
@@ -3148,7 +3162,7 @@ function drawTrack() {
     let p = p0; if (side) { const q1 = posAt(geo, f + 0.002), ddx = X(q1) - X(p0), ddy = Y(q1) - Y(p0), dl2 = Math.hypot(ddx, ddy) || 1; p = [p0[0] + (-ddy / dl2 * side) / bw, p0[1] + (ddx / dl2 * side) / (bw / 1.6)]; }
     let cx = X(p), cy = Y(p); if (pit) { const q = laneAt(pit.u), o = pit.stop ? 6 : 0; cx = lx(q) + q[2] * o; cy = ly(q) + q[3] * o; }
     ctx.beginPath(); ctx.arc(cx, cy, mine ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = tm.color; ctx.fill(); ctx.lineWidth = mine ? 3 : 1.5; ctx.strokeStyle = mine ? paint : tm.color2; ctx.stroke();
-    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText((n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0]) + (pit && pit.stop ? " 停止" + pit.s.toFixed(1) + "秒" : pit ? " PIT" : ""), cx, cy - 12); }
+    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText((n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0]) + (pit && pit.stop ? " 停止" + pit.s.toFixed(1) + "秒" : pit && pit.wait && pit.w >= 0.1 ? " 待ち" + pit.w.toFixed(1) + "秒" : pit ? " PIT" : ""), cx, pit && pit.w != null ? cy - 25 : cy - 12); /* 続けて入った後ろの車は上の段に出す */ }
   });
   if (U.seq && !started) { const sq = U.seq, n = sq.t < SEQ.form ? 0 : Math.min(5, Math.floor((sq.t - SEQ.form) / SEQ.light) + 1), out = sq.t >= SEQ.form + 5 * SEQ.light + sq.hold;
     const bw = 5 * 34 + 20, bx = (W - bw) / 2, by = 10; ctx.fillStyle = "rgba(0,0,0,0.75)"; ctx.fillRect(bx, by, bw, 44);
@@ -3207,7 +3221,7 @@ function alertBox(al) {
   // 残り周回と天気（雨が近い・路面が濡れていれば詳しい見込み、なければレース前の予報）
   const fc = R.fc || { p: Math.round(tr.rain * 100), from: Math.round(R.laps / 2) }, wx = weatherHtml(R, true);
   const info = `<div class="small" style="margin:4px 0;padding:6px 8px;border-radius:6px;background:var(--chip)"><b style="font-size:15px">残り ${R.laps - R.lap} 周</b>（L${R.lap}/${R.laps}）・${wx ? "天気は下のとおり" : R.wet > 0 || (R.rainAt > 0 && R.lap >= R.rainAt) || R.lap > fc.from + 10 ? "{i:sun} 当面、雨の見込みなし" : `{i:cloud} レース前の予報：雨の確率 <b>${fc.p}%</b>${fc.p >= 30 ? `（降るなら${fc.from}周目ごろ）` : ""}・6周以内に降る見込みはなし`}</div>${wx && !msg.includes(wx) ? wx : ""}`; // 雨・乾きの画面は本文に同じ天気欄があるので重ねない
-  modal(`<h3>${title}</h3>${info}<p class="small">${msg}</p>${mine.length ? cliffLine(R, mine[0]) : ""}${mine.map(c => `<div class="ctl"><div class="row"><b class="sp">${esc(F1.drv(c.id).name)}　P${posOf(R, c)}</b>${ty(c.comp)}<span class="small">${c.age}周・${cliffLeft(R, c)}・燃料${fuelLeft(R, c) < 0 ? "不足" : "OK"}</span></div><div class="row small" style="margin-top:6px">${["S", "M", "H", "I", "W"].map(k => `<button class="b ${c.pitReq === k ? "on" : ""}" data-apit="${c.id}:${k}" ${c.sets && !stockN(c, k) ? "disabled" : ""}>${F1.TYRE[k].n}${stockTxt(c, k)}</button>`).join("")}<button class="b" data-apit="${c.id}:x">入らない</button></div><div class="row small" style="margin-top:6px">${Object.keys(F1.PACE).map(k => `<button class="b ${c.pace === k ? "on" : ""}" data-apace="${c.id}:${k}">${F1.PACE[k].n}</button>`).join("")}</div></div>`).join("")}<button class="b p big" style="margin-top:10px" data-x id="goOn">${U.speed > 1 ? "この指示で閉じる（一時停止のまま）" : "この指示で再開"}</button>`, true);
+  modal(`<h3>${title}</h3>${info}<p class="small">${msg}</p>${mine.length ? cliffLine(R, mine[0]) : ""}${al.k === "red" ? "" : boxNote(R, false)}${mine.map(c => `<div class="ctl"><div class="row"><b class="sp">${esc(F1.drv(c.id).name)}　P${posOf(R, c)}</b>${ty(c.comp)}<span class="small">${c.age}周・${cliffLeft(R, c)}・燃料${fuelLeft(R, c) < 0 ? "不足" : "OK"}</span></div><div class="row small" style="margin-top:6px">${["S", "M", "H", "I", "W"].map(k => `<button class="b ${c.pitReq === k ? "on" : ""}" data-apit="${c.id}:${k}" ${c.sets && !stockN(c, k) ? "disabled" : ""}>${F1.TYRE[k].n}${stockTxt(c, k)}</button>`).join("")}<button class="b" data-apit="${c.id}:x">入らない</button></div><div class="row small" style="margin-top:6px">${Object.keys(F1.PACE).map(k => `<button class="b ${c.pace === k ? "on" : ""}" data-apace="${c.id}:${k}">${F1.PACE[k].n}</button>`).join("")}</div></div>`).join("")}<button class="b p big" style="margin-top:10px" data-x id="goOn">${U.speed > 1 ? "この指示で閉じる（一時停止のまま）" : "この指示で再開"}</button>`, true);
   document.querySelectorAll("[data-apit]").forEach(b => b.onclick = () => { const [id, k] = b.dataset.apit.split(":"); const c = F1.carAt(R, +id); c.pitReq = k === "x" ? null : k; if (al.k === "red") c.redKeep = k === "x"; b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b && k !== "x")); });
   document.querySelectorAll("[data-apace]").forEach(b => b.onclick = () => { const [id, k] = b.dataset.apace.split(":"); F1.carAt(R, +id).pace = k; b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); });
   document.querySelectorAll("[data-delay]").forEach(b => b.onclick = () => { const [id, k] = b.dataset.delay.split(":"), c = F1.carAt(R, +id), nx = c.plan.stops[c.stopsDone]; if (!nx) return; if (k === "x") { c.plan.stops.splice(c.stopsDone, 1); toast("この予定のピットを消しました"); } else { nx.lap = Math.min(R.laps - 1, nx.lap + 3); toast(nx.lap + "周目に延ばしました"); } F1.save(); closeModal(); drawCtls(); afterAlert(); });
