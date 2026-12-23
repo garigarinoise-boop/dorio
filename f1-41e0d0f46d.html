@@ -324,7 +324,7 @@ const F1 = (() => {
     return t;
   };
   // 本物に近い名前の大物新人：F2の新人にまれに混ざる（1人1回だけ）。速さは並より少し上、伸びしろは最上位、持ち味が1つ光る
-  const LEGENDS = [["マキシム・フェルスタッペル","nld","craft"],["ルイス・ハミルソン","gbr","tm"],["シャルル・ルクレーヌ","mco","pace"],["ランド・ノリッシュ","gbr","craft"],["オスカル・ピアストラ","aus","calm"],["フェルナン・アロンゾ","esp","craft"],["アイルトン・セーナ","bra","wet"],["ミハエル・シューマッカ","deu","dev"],["セバスチャン・フェッテン","deu","pace"],["キミ・ライコネル","fin","calm"],["ミカ・ハッキネル","fin","pace"],["アラン・プロスタ","fra","tm"],["ニキ・ラウダー","aut","dev"],["ジム・クラーカ","gbr","wet"],["ニコ・ロズベルト","deu","cons"],["ジェンソン・バットン","gbr","wet"],["ネルソン・ピケー","bra","adapt"],["キミ・アントネリ","ita","pace"],["フランコ・コラピーノ","arg","craft"],["アレックス・アルボーン","tha","tm"],["周 冠羽","chn","cons"],["角田 裕希","jpn","craft"],["佐藤 琢真","jpn","wet"],["ファン・マヌエル・ファンジョ","arg","pace"],["アルベルト・アスカーリ","ita","pace"],["スターリング・モース","gbr","craft"],["ジャック・ブラバン","aus","dev"],["ジャッキー・スチュワルト","gbr","cons"],["ヨッヘン・リント","aut","pace"],["エマーソン・フィッティパルド","bra","tm"],["ロニー・ピーターセン","swe","pace"],["ジェームス・ハンツ","gbr","craft"],["マリオ・アンドレッタ","usa","adapt"],["ジル・ヴィルヌーヴォ","can","craft"],["デニス・ハルム","nzl","cons"],["アラン・ジョーネス","aus","craft"],["ナイジェル・マンセン","gbr","craft"],["ゲルハルト・ベルゲル","aut","calm"],["ジャン・アレーシ","fra","wet"],["デイモン・ヒルズ","gbr","cons"],["ルーベンス・バリチェラ","bra","cons"],["マーク・ウェブラー","aus","calm"],["ロベルト・クビッツァ","pol","pace"],["中嶋 聡","jpn","tm"],["鈴木 亜久理","jpn","adapt"],["小林 可夢以","jpn","craft"],["ジュゼッペ・ファリーネ","ita","craft"],["マイク・ホーソーネ","gbr","pace"],["フィル・ヒルズ","usa","cons"],["グラハム・ヒルズ","gbr","dev"],["ジョン・サーティーズ","gbr","adapt"],["ジョディ・シェクタル","zaf","cons"],["ケケ・ロズベルト","fin","pace"],["ジャック・ヴィルヌーヴォ","can","adapt"]];
+  const LEGENDS = [["マキシム・フェルスタッペル","nld","craft"],["ルイス・ハミルソン","gbr","tm"],["シャルル・ルクレーヌ","mco","pace"],["ランド・ノリッシュ","gbr","craft"],["オスカル・ピアストラ","aus","calm"],["フェルナン・アロンゾ","esp","craft"],["アイルトン・セーナ","bra","wet"],["ミハエル・シューマッカ","deu","dev"],["セバスチャン・フェッテン","deu","pace"],["キミ・ライコネル","fin","calm"],["ミカ・ハッキネル","fin","pace"],["アラン・プロスタ","fra","tm"],["ニキ・ラウダー","aut","dev"],["ジム・クラーカ","gbr","wet"],["ニコ・ロズベルト","deu","cons"],["ジェンソン・バットン","gbr","wet"],["ネルソン・ピケー","bra","adapt"],["キミ・アントネリ","ita","pace"],["フランコ・コラピーノ","arg","craft"],["アレックス・アルボーン","tha","tm"],["周 冠羽","chn","cons"],["角田 裕希","jpn","craft"],["佐藤 琢真","jpn","wet"],["ファン・マヌエル・ファンジョ","arg","pace"],["アルベルト・アスカーリ","ita","pace"],["スターリング・モース","gbr","craft"],["ジャック・ブラバン","aus","dev"],["ジャッキー・スチュワルト","gbr","cons"],["ヨッヘン・リンツ","aut","pace"],["エマーソン・フィッティパルド","bra","tm"],["ロニー・ピーターセン","swe","pace"],["ジェームス・ハンツ","gbr","craft"],["マリオ・アンドレッタ","usa","adapt"],["ジル・ヴィルヌーヴォ","can","craft"],["デニス・ハルメ","nzl","cons"],["アラン・ジョーネス","aus","craft"],["ナイジェル・マンセン","gbr","craft"],["ゲルハルト・ベルゲル","aut","calm"],["ジャン・アレーシ","fra","wet"],["デイモン・ヒルズ","gbr","cons"],["ルーベンス・バリチェラ","bra","cons"],["マーク・ウェブラー","aus","calm"],["ロベルト・クビッツァ","pol","pace"],["中嶋 聡","jpn","tm"],["鈴木 亜久理","jpn","adapt"],["小林 可夢以","jpn","craft"],["ジュゼッペ・ファリーネ","ita","craft"],["マイク・ホーソーネ","gbr","pace"],["フィル・ヒルズ","usa","cons"],["グラハム・ヒルズ","gbr","dev"],["ジョン・サーティーズ","gbr","adapt"],["ジョディ・シェクタル","zaf","cons"],["ケケ・ロズベルト","fin","pace"],["ジャック・ヴィルヌーヴォ","can","adapt"]];
   function legendRookie(age) {
     const used = S.legendsUsed || (S.legendsUsed = []), left = LEGENDS.filter(x => !used.includes(x[0]) && !Object.values(S.drivers).some(d => d.name === x[0]));
     if (!left.length || rnd() >= 0.06) return null;
@@ -2433,6 +2433,10 @@ const F1 = (() => {
   const NKEY = KEY + "_names";
   const NB = { team: TEAM0.map(t => [t.n, t.s]), pu: PU0.map(p => p.name), leg: LEGENDS.map(x => x[0]), trk: TRACKS.map(t => t.name), pn: PU_NEW.slice(), by: JSON.parse(JSON.stringify(BUYERS)) };
   let NT = null;
+  // もじり名を直した2人：[今の名前, 前の名前]。前の表とセーブを今の名前に合わせる
+  const LGX = [["ヨッヘン・リンツ", "ト"], ["デニス・ハルメ", "ム"]].map(([n, c]) => [n, n.slice(0, -1) + c]);
+  const fixT = t => { const w = t && t.words; if (w && typeof w === "object") LGX.forEach(([n, o]) => { if (w[o] === o) { delete w[o]; if (!w[n]) w[n] = o; } }); return t; };
+  function fixLg(d) { const l = LGX.filter(([n]) => !(d.nt && d.nt.p && d.nt.p.some(x => x[0] === n))); let js = JSON.stringify(d); if (!l.some(x => js.includes(x[1]))) return d; l.forEach(([n, o]) => { js = js.split(o).join(n); }); return JSON.parse(js); }
   const okName = x => typeof x === "string" && x.length > 0 && x.length <= 30 && !/[<>&"'`{}\\⟦⟧]/.test(x);
   // 表の確認。だめなら理由を返す
   function checkNames(t) {
@@ -2454,19 +2458,19 @@ const F1 = (() => {
     o.teams.forEach((tm, i) => { ["short", "root", "name", "prevName"].forEach(k => { if (tm[k] != null) tm[k] = sh(tm[k]); }); }); if (o.buyOffer) o.buyOffer.name = sh(o.buyOffer.name);
     return o;
   }
-  function ntSync(d) { const cur = NT ? ntMark(NT) : null; if (JSON.stringify(d.nt || null) === JSON.stringify(cur)) return d; const old = d.nt; delete d.nt; if (old && old.p && old.s) d = ntSwap(d, old, true); if (cur) { d = ntSwap(d, cur, false); d.nt = cur; } return d; }
+  function ntSync(d) { d = fixLg(d); const cur = NT ? ntMark(NT) : null; if (JSON.stringify(d.nt || null) === JSON.stringify(cur)) return d; const old = d.nt; delete d.nt; if (old && old.p && old.s) d = ntSwap(d, old, true); if (cur) { d = ntSwap(d, cur, false); d.nt = cur; } return d; }
   // 表を定数（新しく始めるとき・新人・参入メーカー・買い手）にも当てる
   function ntConst() { const w = NT && NT.words || {}, tt = NT && NT.teams || {}, gr = {}; (NT && NT.grid || []).forEach(g => gr[g.a] = g.n); const f = x => gr[x] || w[x] || x;
     TEAM0.forEach((t, i) => { const r = tt[NB.team[i][0]]; t.n = r ? r[0] : NB.team[i][0]; t.s = r ? r[1] : NB.team[i][1]; }); PU0.forEach((p, i) => p.name = f(NB.pu[i])); TRACKS.forEach((t, i) => { t.name = f(NB.trk[i]); t.real = t.name !== NB.trk[i]; }); LEGENDS.forEach((x, i) => x[0] = f(NB.leg[i])); NB.pn.forEach((x, i) => PU_NEW[i] = f(x)); Object.keys(NB.by).forEach(k => BUYERS[k].names = NB.by[k].names.map(f)); }
   // 表を入れる（null で外す）。全部の枠のセーブに当てる
   function setNames(txt) {
-    let t = null; if (txt != null) { try { t = JSON.parse(txt); } catch (er) { return { ok: false, msg: "読み取れませんでした。表の文字を最初から最後まで貼ってくれ" }; } const bad = checkNames(t); if (bad) return { ok: false, msg: bad }; if (!ls.set(NKEY, JSON.stringify(t))) return { ok: false, msg: "保存できませんでした" }; } else ls.del(NKEY);
+    let t = null; if (txt != null) { try { t = fixT(JSON.parse(txt)); } catch (er) { return { ok: false, msg: "読み取れませんでした。表の文字を最初から最後まで貼ってくれ" }; } const bad = checkNames(t); if (bad) return { ok: false, msg: bad }; if (!ls.set(NKEY, JSON.stringify(t))) return { ok: false, msg: "保存できませんでした" }; } else ls.del(NKEY);
     if (S) save(); NT = t; ntConst();
     for (let n = 1; n <= SLOTS; n++) { const raw = ls.get(slotKey(n)); if (!raw) continue; try { const d = JSON.parse(raw); if (d && d.teams && d.v === 2) ls.set(slotKey(n), JSON.stringify(ntSync(d))); } catch (er) { } }
     return { ok: true, msg: t ? "「" + t.title + "」の名前に変えました" : "元の名前に戻しました" };
   }
   const namesInfo = () => NT ? { title: NT.title, grid: !!(NT.grid && NT.grid.length) } : null;
-  try { const t = JSON.parse(ls.get(NKEY) || "null"); if (t && !checkNames(t)) { NT = t; ntConst(); } } catch (er) { }
+  try { const t = fixT(JSON.parse(ls.get(NKEY) || "null")); if (t && !checkNames(t)) { NT = t; ntConst(); } } catch (er) { }
   function load(txt) { try { let d = JSON.parse(txt != null ? txt : ls.get(slotKey(slot)) || "null"); if (!d || !d.teams || d.v !== 2) return false; d = ntSync(d); S = d.nameV === 2 ? d : renameByNat(d); const renamed = d.nameV !== 2; RS = d.rs; uid = d.uid; if (S.gtV !== 1) migrateGrowth(); if (!S.f2) { S.f2 = { drivers: [], results: [], champs: [] }; S.academy = {}; S.teams.forEach(tm => S.academy[tm.id] = []); for (let k = 0; k < 22; k++) S.f2.drivers.push(newF2Driver(ri(17, 21)).id); } if (renamed) RS = S.rs; migrate(); retroEvents(); save(); return true; } catch (e) { return false; } }
   function wipe() { if (S) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "やり直す前の状態", data: JSON.stringify(S) }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } ls.del(slotKey(slot)); if (slot === 1) ls.del("f1_manager_save_v1"); S = null; }
   const exportSave = () => { save(); return JSON.stringify(S); };
