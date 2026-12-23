@@ -117,6 +117,13 @@ canvas#trk { width:100%; display:block; border-radius:10px; background:var(--gra
 .flag .ico, button.p .ico { color:inherit; }
 .drs { color:var(--drs); }
 @media (prefers-reduced-motion: reduce) { .cf { display:none; } *, *::before, *::after { animation-duration:0s !important; scroll-behavior:auto !important; } }
+.cmpb { margin-top:8px; padding:6px 10px; font-size:12px; }
+.cmph { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 0 8px; position:sticky; top:-16px; background:var(--card); padding:8px 0; z-index:1; } .cmph > div { display:flex; align-items:center; gap:4px; min-width:0; } .cmph select { width:100%; min-width:0; font-size:13px; padding:8px 4px; text-overflow:ellipsis; }
+.cmpk { display:inline-block; flex:none; width:10px; height:10px; border-radius:3px; margin-right:2px; } .cmps { background:var(--chip); border-radius:8px; padding:8px 10px; line-height:1.7; }
+.cmpr { display:grid; grid-template-columns:64px 1fr 64px; gap:8px; align-items:center; padding:5px 0; border-bottom:1px solid var(--line); font-size:13px; } .cmpr .t { font-size:12px; } .cmpr:has(.t) { grid-template-columns:1fr 72px 1fr; }
+.cmpr .cr { text-align:right; } .cmpr b { font-weight:400; } .cmpr .w b { font-weight:800; } .cmpr .cn { display:block; text-align:center; } .cmpr small { color:var(--muted); margin-left:6px; }
+.cmpt { display:block; position:relative; height:6px; margin-top:3px; border-radius:3px; background:var(--chip); overflow:hidden; } .cmpt::after { content:""; position:absolute; left:50%; top:0; bottom:0; width:2px; margin-left:-1px; background:var(--card); } .cmpt i { position:absolute; top:0; bottom:0; }
+.cmpr + h4, .cmps + h4, .hint + h4 { margin:14px 0 4px; }
 .drvm { padding:8px 0; border-bottom:1px solid var(--line); }
 </style>
 </head>
@@ -2101,7 +2108,7 @@ const F1 = (() => {
     // ドライバー：年齢・成長・引退
     const myIds = me().drivers.slice(), before = {}; myIds.forEach(id => before[id] = Object.assign({}, drv(id)));
     Object.values(S.drivers).forEach(d => {
-      d.age++; d.pts = 0; d.wins = 0; d.podiums = 0; d.contract--;
+      d.age++; d.ly = teamOf(d.id) ? [d.pts, d.wins, d.podiums] : null; d.pts = 0; d.wins = 0; d.podiums = 0; d.contract--;
       const a = d.age, young = a <= 24, prime = a >= 25 && a <= 30, vet = a >= 31, old = a >= 34;
       const ch = k => Math.round(gauss() * 0.8);
       const up = (k, v) => d[k] = clamp(d[k] + (a <= 27 ? Math.max(0, v + ch(k)) : v + ch(k)), 35, 98);
@@ -2400,9 +2407,46 @@ const seasonOf = (m, c) => { const x = SOUTH.includes(c) ? (m + 5) % 12 + 1 : m;
 const ATTR = [["pace", "速さ"], ["craft", "バトル"], ["cons", "安定感"], ["tm", "タイヤ管理"], ["wet", "雨"], ["dev", "開発"], ["adapt", "規則変更"], ["calm", "冷静さ"]];
 const SUBN = { qual: "一発の速さ", long: "ロングラン", brk: "ブレーキング", lowc: "低速コーナー", hic: "高速コーナー", trac: "トラクション", tyre: "タイヤ管理", ers: "エネルギー管理", wet: "雨", acc: "正確さ", atk: "攻め", def: "守り", start: "スタート", pos: "位置取り", calm: "冷静さ", conc: "集中力", steady: "安定感", aggr: "攻撃性", team: "チームプレー", dev: "フィードバック", adapt: "適応力", fit: "体力" };
 const SUBG = [["運転", ["qual", "long", "brk", "lowc", "hic", "trac", "tyre", "ers", "wet", "acc"]], ["バトル", ["atk", "def", "start", "pos"]], ["メンタル", ["calm", "conc", "steady", "aggr", "team"]], ["技術・体", ["dev", "adapt", "fit"]]];
-const attrGrid = d => { const A = k => F1.statA(d, k), avg = l => Math.round(l.reduce((s, k) => s + A(k), 0) / l.length), mid = { hs: 0.5 };
+const attrSum = d => { const A = k => F1.statA(d, k), avg = l => Math.round(l.reduce((s, k) => s + A(k), 0) / l.length), mid = { hs: 0.5 };
   const sum = [["速さ", d.pace], ["予選", Math.round(F1.dPace(d, mid, 1))], ["決勝", Math.round((F1.dPace(d, mid, 0) * 2 + A("tyre")) / 3)], ["バトル", avg(["atk", "def", "start", "pos"])], ["雨", A("wet")], ["冷静さ", A("calm")]];
-  return `<div class="ag">${sum.map(([l, v]) => `<div><span>${l}</span><span>${rk(v)}</span></div>`).join("")}</div>${d.sub ? `<details class="agd" onclick="event.stopPropagation()"><summary class="small muted">能力の内訳（22項目）</summary>${SUBG.map(([g, l]) => `<div class="small muted" style="margin:6px 0 2px">${g}</div><div class="ag">${l.map(k => `<div><span>${SUBN[k]}</span><span>${rk(A(k))}</span></div>`).join("")}</div>`).join("")}<div class="small muted" style="margin:6px 0 2px">隠れた能力（F1 で走るほど幅が狭まる・自分のチームなら早く分かる）</div><div class="ag">${[["big", "大舞台"], ["pro", "プロ意識"]].map(([k, l]) => { const h = F1.hidView(d, k); return `<div><span>${l}</span><span>${h ? `<b>${h.lo === h.hi ? h.lo : h.lo + "〜" + h.hi}</b>` : "<b>？</b>"}</span></div>`; }).join("")}</div></details>` : ""}`; };
+  return sum; };
+const attrGrid = d => { const A = k => F1.statA(d, k), sum = attrSum(d);
+  return `<div class="ag">${sum.map(([l, v]) => `<div><span>${l}</span><span>${rk(v)}</span></div>`).join("")}</div>${d.sub ? `<details class="agd" onclick="event.stopPropagation()"><summary class="small muted">能力の内訳（22項目）</summary>${SUBG.map(([g, l]) => `<div class="small muted" style="margin:6px 0 2px">${g}</div><div class="ag">${l.map(k => `<div><span>${SUBN[k]}</span><span>${rk(A(k))}</span></div>`).join("")}</div>`).join("")}<div class="small muted" style="margin:6px 0 2px">隠れた能力（F1 で走るほど幅が狭まる・自分のチームなら早く分かる）</div><div class="ag">${[["big", "大舞台"], ["pro", "プロ意識"]].map(([k, l]) => { const h = F1.hidView(d, k); return `<div><span>${l}</span><span>${h ? `<b>${h.lo === h.hi ? h.lo : h.lo + "〜" + h.hi}</b>` : "<b>？</b>"}</span></div>`; }).join("")}</div></details>` : ""}<button class="b cmpb" data-cmp="${d.id}">{i:swap} ほかの人と比べる</button>`; };
+/* ---------- 2人の比較 ---------- */
+const CMP_EVEN = 2; // この差までは「ほぼ同じ」
+function cmpGroups() { const s = S(), t = ME(), ac = F1.academyOf(t.id), out = (s.abs || []).filter(a => a.on && a.tm === t.id).map(a => a.out), by = l => [...new Set(l)].map(F1.drv).filter(Boolean).sort((a, b) => b.pace - a.pace);
+  return [["自分のドライバー", by(t.drivers.concat(out))], ["自分のジュニア", by(ac)], ["他チームのドライバー", by(s.teams.filter(x => x.id !== t.id).flatMap(x => x.drivers))], ["空いているドライバー", by(s.free)]].map(([g, l], i, all) => [g, l.filter(d => !all.slice(0, i).some(p => p[1].includes(d)))]).filter(x => x[1].length); }
+// 相手の初期値：自分のドライバーなら同僚。ほかの人なら、入れ替え候補になる自分のドライバー（契約切れ → 遅い方）
+function cmpMate(id) { const m = ME().drivers.map(F1.drv).filter(d => d.id !== id).sort((a, b) => (b.expiring ? 1 : 0) - (a.expiring ? 1 : 0) || a.pace - b.pace)[0]; if (m) return m.id; const o = cmpGroups().flatMap(g => g[1]).find(d => d.id !== id); return o ? o.id : null; }
+function cmpRows(a, b) { const A = d => k => F1.statA(d, k), x = A(a), y = A(b); return SUBG.map(([g, l]) => [g, l.map(k => ({ k, n: SUBN[k], a: x(k), b: y(k), nt: k === "aggr" }))]); }
+function cmpView(ia, ib, srt) { if (ib == null) ib = cmpMate(ia); if (ib == null) return toast("比べる相手がいません"); const s = S(), off = s.phase === "off" && !!s.off, a = F1.drv(ia), b = F1.drv(ib), sc = document.querySelector("#modal #cmpA") ? $("#modal .sheet").scrollTop : 0;
+  const gs = cmpGroups(), has = id => gs.some(g => g[1].some(d => d.id === id)); [a, b].forEach(d => { if (!has(d.id)) gs.push(["ほか", [d]]); });
+  const sel = (id, cur, l) => `<select id="${id}" aria-label="${l}">${gs.map(([g, ds]) => `<optgroup label="${g}">${ds.map(d => { const t = F1.teamOf(d.id); return `<option value="${d.id}" ${d.id === cur ? "selected" : ""}>${esc(d.name)}（${t && t.id !== s.my ? esc(t.short) + "・" : ""}速さ${d.pace}）</option>`; }).join("")}</optgroup>`).join("")}</select>`;
+  const bar = (v, w, nt) => { const p = Math.min(50, Math.abs(v) * 1.25); return `<span class="cmpt"><i style="width:${p}%;${v >= 0 ? "right:50%" : "left:50%"};background:${nt || !w ? "var(--muted)" : v >= 0 ? "var(--s1)" : "var(--s2)"}"></i></span>`; };
+  const row = r => { const d = r.a - r.b, w = !r.nt && Math.abs(d) > CMP_EVEN; return `<div class="cmpr"><span class="cl ${w && d > 0 ? "w" : ""}">${rk(r.a)}</span><span class="cm"><span class="cn">${r.n}${d ? `<small>${r.nt ? "差" + Math.abs(d) : (d > 0 ? "◀ " : "") + "+" + Math.abs(d) + (d < 0 ? " ▶" : "")}</small>` : "<small>同じ</small>"}</span>${bar(d, w, r.nt)}</span><span class="cr ${w && d < 0 ? "w" : ""}">${rk(r.b)}</span></div>`; };
+  const txt = (n, p, q) => `<div class="cmpr"><span class="cl t">${p}</span><span class="cm"><span class="cn">${n}</span></span><span class="cr t">${q}</span></div>`, both = (n, f) => txt(n, f(a), f(b));
+  const rows = cmpRows(a, b), all = rows.flatMap(r => r[1]), cnt = all.filter(r => !r.nt), up = cnt.filter(r => r.a - r.b > CMP_EVEN), dn = cnt.filter(r => r.b - r.a > CMP_EVEN), big = (l, f) => l.slice().sort((p, q) => f(q) - f(p)).slice(0, 3).map(r => r.n + "+" + f(r)).join("・");
+  const sa = attrSum(a), sb = attrSum(b), sum = sa.map(([n, v], i) => ({ n, a: v, b: sb[i][1] }));
+  const nx = !off && F1.TRACKS[s.calendar[s.round]], P = (d, q) => Math.round(F1.dPace(d, nx, q));
+  const pay = d => { const now = F1.salaryOf(d), t = F1.teamOf(d.id); return off && !t ? money(now) : money(d.salary) + (off && d.expiring && t && t.id === s.my ? "<br>延長 " + money(now) : ""); };
+  const where = d => { const t = F1.teamOf(d.id); return t ? tbar(t) + esc(t.short) : F1.academyOf(s.my).includes(d.id) ? "ジュニア" : s.free.includes(d.id) ? "空き" : "—"; };
+  const hid = (d, k) => { const v = F1.hidView(d, k); return v ? (v.lo === v.hi ? v.lo : v.lo + "〜" + v.hi) : "？"; };
+  const fe = F1.feudOf(a.id, b.id), bo = F1.bondOf(a.id, b.id);
+  modal(`<div class="row"><h3 class="sp" style="margin:0">2人を比べる</h3><button class="b" id="cmpX">左右を入れ替え</button><button class="b" data-x>閉じる</button></div>
+    <div class="cmph"><div><span class="cmpk" style="background:var(--s1)"></span>${sel("cmpA", a.id, "左の人")}</div><div><span class="cmpk" style="background:var(--s2)"></span>${sel("cmpB", b.id, "右の人")}</div></div>
+    ${a.id === b.id ? '<p class="small muted">同じ人を選んでいる。どちらかを変えると比べられる。</p>' : `<div class="cmps small"><div><span class="cmpk" style="background:var(--s1)"></span><b>${esc(a.name)}</b> が上：<b>${up.length}</b>項目${up.length ? `<span class="muted">（${big(up, r => r.a - r.b)}）</span>` : ""}</div><div><span class="cmpk" style="background:var(--s2)"></span><b>${esc(b.name)}</b> が上：<b>${dn.length}</b>項目${dn.length ? `<span class="muted">（${big(dn, r => r.b - r.a)}）</span>` : ""}</div><div class="muted">差が${CMP_EVEN}以内（ほぼ同じ）：${cnt.length - up.length - dn.length}項目</div>${fe >= 25 ? `<div class="bad">2人は${F1.FEUD_L(fe)}（因縁 ${Math.round(fe)}）</div>` : ""}${bo >= 25 ? `<div class="good">2人は${F1.BOND_L(bo)}（友情 ${Math.round(bo)}）</div>` : ""}</div>`}
+    <h4>総合</h4>${sum.map(row).join("")}
+    ${nx ? `<h4>次戦 ${esc(nx.name)} での速さ</h4>${[["予選", 1], ["決勝", 0]].map(([n, q]) => row({ n, a: P(a, q), b: P(b, q) })).join("")}` : ""}
+    <div class="row" style="margin-top:14px"><h4 class="sp" style="margin:0">内訳（22項目）</h4><button class="b ${srt ? "" : "on"}" data-cs="0">種類ごと</button><button class="b ${srt ? "on" : ""}" data-cs="1">差の大きい順</button></div>
+    ${srt ? all.slice().sort((p, q) => Math.abs(q.a - q.b) - Math.abs(p.a - p.b)).map(row).join("") : rows.map(([g, l]) => `<div class="small muted" style="margin:8px 0 0">${g}</div>${l.map(row).join("")}`).join("")}
+    <p class="hint">攻撃性は、高いほど速いが事故も増えるので、どちらが上かには数えていない。</p>
+    <h4>隠れた能力</h4>${[["big", "大舞台"], ["pro", "プロ意識"]].map(([k, n]) => both(n, d => hid(d, k))).join("")}
+    <h4>契約と成績</h4>${both("所属", where)}${both("年齢", d => d.age + "歳")}${both("年俸", pay)}${both("契約", d => F1.teamOf(d.id) ? (d.expiring ? "契約切れ" : "残り" + d.contract + "年") : "—")}${both("持ち込み", d => d.sponsor ? money(d.sponsor) : "—")}${both(off ? "昨季" : "今季", d => { const y = off ? d.ly : F1.teamOf(d.id) ? [d.pts, d.wins, d.podiums] : null; return y ? y[0] + "点・" + y[1] + "勝<br>表彰台" + y[2] + "回" : "—"; })}${off ? "" : both("今季の決勝", d => { const l = (s.results || []).map(r => (r.res || []).find(x => x.id === d.id)).filter(Boolean), f = l.filter(x => !x.out); return l.length ? (f.length ? "平均" + (f.reduce((q, x) => q + x.pos, 0) / f.length).toFixed(1) + "位" : "") + (l.length > f.length ? "<br>リタイア" + (l.length - f.length) + "回" : "") : "—"; })}${both("通算", d => d.career.starts + "戦" + d.career.wins + "勝")}${both("タイトル", d => d.career.titles + "回")}
+    <button class="b big" data-x style="margin-top:12px">閉じる</button>`);
+  $("#modal .sheet").scrollTop = sc; $("#cmpA").onchange = e => cmpView(+e.target.value, ib, srt); $("#cmpB").onchange = e => cmpView(ia, +e.target.value, srt); $("#cmpX").onclick = () => cmpView(ib, ia, srt);
+  document.querySelectorAll("[data-cs]").forEach(x => x.onclick = () => cmpView(ia, ib, x.dataset.cs === "1")); }
+// カード自体が押せる画面（ドライバー選び）でも、選択を動かさずに開く
+document.addEventListener("click", e => { const x = e.target.closest && e.target.closest("[data-cmp]"); if (!x) return; e.stopPropagation(); e.preventDefault(); cmpView(+x.dataset.cmp); }, true);
 const teamKind = tm => tm.works ? `ワークス（${esc(F1.pu(tm.pu).name)} PU を自社開発）` : `カスタマー（${esc(F1.pu(tm.pu).name)} PU を購入 年${money(F1.pu(tm.pu).fee)}）`;
 
 /* ---------- 起動 ---------- */
@@ -3361,7 +3405,7 @@ function vTable() {
   const sub = U.sub.tb || "drv", s = S();
   const seg = `<div class="seg">${[["drv", "ドライバー"], ["con", "コンストラクター"], ["feud", "人間関係"], ["cal", "カレンダー"], ["nat", "国"], ["hist", "歴代"]].map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tb="${k}">${l}</button>`).join("")}</div>`;
   let body = "";
-  if (sub === "drv") body = `<div class="card"><table><tr><th>#</th><th>ドライバー</th><th class="n">勝</th><th class="n">点</th></tr>${F1.driverTable().map((d, i) => { const tm = F1.teamOf(d.id); return `<tr class="${tm.id === s.my ? "me" : ""}"><td>${i + 1}</td><td>${tbar(tm)}${esc(d.name)}</td><td class="n">${d.wins}</td><td class="n"><b>${d.pts}</b></td></tr>`; }).join("")}</table></div>`;
+  if (sub === "drv") body = `<div class="card"><button class="b cmpb" style="margin:0 0 8px" data-cmp="${F1.driverTable()[0].id}">{i:swap} 2人を比べる</button><table><tr><th>#</th><th>ドライバー</th><th class="n">勝</th><th class="n">点</th></tr>${F1.driverTable().map((d, i) => { const tm = F1.teamOf(d.id); return `<tr class="${tm.id === s.my ? "me" : ""}"><td>${i + 1}</td><td>${tbar(tm)}${esc(d.name)}</td><td class="n">${d.wins}</td><td class="n"><b>${d.pts}</b></td></tr>`; }).join("")}</table></div>`;
   else if (sub === "con") body = `<div class="card"><table><tr><th>#</th><th>チーム</th><th class="n">点</th></tr>${F1.teamTable().map((t, i) => `<tr class="${t.id === s.my ? "me" : ""}"><td>${i + 1}</td><td>${tbar(t)}${esc(t.name)}${t.prevName && t.renamedS === s.season ? `<span class="small muted">（旧${esc(t.prevName)}）</span>` : ""}</td><td class="n"><b>${t.pts}</b></td></tr>`).join("")}</table></div>`;
   else if (sub === "feud") { const l = F1.feudList(), g = F1.bondList(); body = `<div class="card"><h3>{i:duel} 因縁</h3><p class="hint">接触・長い競り合い・タイトル争い・オーダー無視で積もり、時間がたつと冷める（冬に3割減る）。25を超えると、その相手には仕掛けやすく、守りも固くなり、ぶつかりやすい。冷静さの低い人ほど根に持つ。</p>${l.slice(0, 12).map(f => feudRow(f)).join("") || '<p class="muted small">今は目立った因縁はない。</p>'}</div>
     <div class="card"><h3>{i:medal} 仲のいい2人</h3><p class="hint">チームメイトは相性しだいで少しずつ近づく。そろって表彰台、譲り合い、冷静な2人のきれいな競り合いでも深まる。チームメイト同士なら、開発の伸びが最大8%増え、オーダーに従いやすく、50を超えると冬に相手の得意を1つ教わる。裏もある：友人には強く仕掛けにくく、片方を手放すと残った方の愛着が下がる。</p>${g.slice(0, 12).map(f => feudRow(f)).join("") || '<p class="muted small">今は特に仲のいい2人はいない。</p>'}</div>`; }
