@@ -841,17 +841,18 @@ const F1 = (() => {
   function aiPlan(tr, d, wet, tm, opt) { if (!wet && opt && opt.grid >= 12 && rnd() < 0.2) { const l = planOptions(tr, d, 0, opt).find(x => x.key === "long"); if (l) return l.plan; } const p = recPlan(tr, d, wet, stratSk(tm), Object.assign({}, opt, { sample: { tau: 3 + (100 - stratSk(tm)) / 40, sb: 0.5, hb: 0.1, s2: 1 } })); p.fuel = stratSk(tm) >= 80 && rnd() < 0.35 ? "light" : "std"; return p; }
   // ---- ペナルティ ----
   // 秒加算は完走したときのタイムに足す。ドライブスルーは次の周にピットレーンを通る損（残り3周以内なら 20 秒加算に変える）。審議は2周あとに結果が出る（お咎めなしのこともある）
+  const penAdd = (c, s, why) => { c.penS = (c.penS || 0) + s; (c.penL = c.penL || []).push([Math.max(1, c.lap), s, why]); };
   function givePen(R, c, kind, sec, why) {
     const d = drv(c.id), mine = c.tm === S.my, L = "L" + Math.max(1, c.lap);
     c.pens = (c.pens || 0) + 1; R.pens = (R.pens || 0) + 1; tlog(R, "pen", { id: c.id, l: Math.max(1, c.lap), s: kind === "sg" ? 30 : kind === "dt" ? 20 : sec, w: why });
     { const lp = /接触|押し出|原因/.test(why) ? (kind === "t" ? 2 : 3) : /トラックリミット/.test(why) ? 1 : /フライング/.test(why) ? 2 : 0; if (lp) addLic(R, c, lp); }
     if (kind === "sg") {
-      if (R.laps - c.lap <= 3) { c.penS = (c.penS || 0) + 30; say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → 残りの周が少ないので 30 秒加算", mine); }
+      if (R.laps - c.lap <= 3) { penAdd(c, 30, why); say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → 残りの周が少ないので 30 秒加算", mine); }
       else { c.sg = true; say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → 10秒ストップ・ゴーペナルティ（次の周にピットで10秒止まる）", mine); }
     } else if (kind === "dt") {
-      if (R.laps - c.lap <= 3) { c.penS = (c.penS || 0) + 20; say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → 残りの周が少ないので 20 秒加算", mine); }
+      if (R.laps - c.lap <= 3) { penAdd(c, 20, why); say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → 残りの周が少ないので 20 秒加算", mine); }
       else { c.dt = true; say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → ドライブスルーペナルティ（次の周にピットレーンを通る）", mine); }
-    } else { c.penS = (c.penS || 0) + sec; say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → " + sec + " 秒加算", mine); }
+    } else { penAdd(c, sec, why); say(R, "{i:warn} " + L + " " + d.name + "：" + why + " → " + sec + " 秒加算", mine); }
   }
   function investigate(R, c, why, sec, kind, p, also) {
     if (c.inv || c.out) return; const d = drv(c.id), mine = c.tm === S.my || (also && also.tm === S.my);
@@ -862,7 +863,7 @@ const F1 = (() => {
     if (rnd() < v.p) givePen(R, c, v.kind, v.sec, v.why); else say(R, "{i:radio} " + d.name + "：審議の結果、お咎めなし", mine);
   }
   // 走り終えた車：審議が残っていれば結論を出し、消化できなかったドライブスルーは 20 秒加算
-  function endPen(R, c) { if (c.inv) resolveInv(R, c); if (c.sg) { c.sg = false; c.penS = (c.penS || 0) + 30; say(R, "{i:warn} " + drv(c.id).name + "：ストップ・ゴーを消化できず 30 秒加算", c.tm === S.my); } if (c.dt) { c.dt = false; c.penS = (c.penS || 0) + 20; say(R, "{i:warn} " + drv(c.id).name + "：ドライブスルーを消化できず 20 秒加算", c.tm === S.my); } }
+  function endPen(R, c) { if (c.inv) resolveInv(R, c); if (c.sg) { c.sg = false; penAdd(c, 30, "ストップ・ゴーを消化できず"); say(R, "{i:warn} " + drv(c.id).name + "：ストップ・ゴーを消化できず 30 秒加算", c.tm === S.my); } if (c.dt) { c.dt = false; penAdd(c, 20, "ドライブスルーを消化できず"); say(R, "{i:warn} " + drv(c.id).name + "：ドライブスルーを消化できず 20 秒加算", c.tm === S.my); } }
   // ピットレーン：速度超過はドライバーのミス（安定感・冷静さ）かリミッターの不具合（車の信頼性）。白線越えと危険なリリースはクルーの腕
   function pitIncident(R, c, tm, d, tr, crew) {
     const wetK = R.wet > 0.2 ? 1.4 : 1, a = (100 - d.cons) * 0.00011 + (100 - d.calm) * 0.00007, b = (100 - tm.car.rel) * 0.00009;
@@ -1483,7 +1484,7 @@ const F1 = (() => {
       else if (c.out && /トラブル/.test(c.why)) tip = "信頼性の開発が効く。";
       return { id, sum, tip, up, dn, pace: pace || null, tp: out.sort((a, b) => b.w - a.w).slice(0, 5).sort((a, b) => a.l - b.l).map(x => ({ l: x.l, t: x.t, g: x.good ? 1 : 0 })) }; });
     // 優勝が決まった場面：勝った人が最後に先頭へ出た周
-    const w = res[0]; let win = null; if (!w.out) { const a = P[w.id]; let l = a.length - 1; while (l > 0 && a[l] === 1) l--; if (l >= a.length - 1) win = { l: N, t: nm(w.id) + " がゴール後の加算や失格で1位になった" }; else { const L = l + 1, prev = l === 0 && a[0] !== 1 ? null : ids.find(o => at(o, l) === 1 && P[o].length > l && o !== w.id); const ps = prev != null && tl.find(x => x.k === "pass" && x.id === w.id && x.o === prev && Math.abs(x.l - L) <= 1), pit = prev != null && tl.find(x => x.k === "pit" && x.id === prev && x.l >= L - 1 && x.l <= L), dead = prev != null && (lg[prev] || []).length < L; win = l === 0 ? { l: 1, t: nm(w.id) + (w.grid === 1 ? " がポールから一度も先頭を渡さなかった" : " が1周目に先頭へ出て、そのまま逃げ切った") } : { l: L, t: nm(w.id) + (ps ? " が " + nm(prev) + " をコース上で抜いて先頭へ" : dead ? "：先頭の " + nm(prev) + " がリタイアして先頭へ" : pit ? "：先頭の " + nm(prev) + " がピットに入り、先頭へ" : " が" + (prev != null ? " " + nm(prev) + " の前に出て" : "") + "先頭へ") + "。以後は譲らなかった" }; if (L === 1) win.t = nm(w.id) + (w.grid === 1 ? " がポールから一度も先頭を渡さなかった" : " が1周目に先頭へ出て、そのまま逃げ切った"); } }
+    const w = res[0]; let win = null; if (!w.out) { const a = P[w.id]; let l = a.length - 1; while (l > 0 && a[l] === 1) l--; if (l >= a.length - 1) { const f = res.find(c => c !== w && at(c.id, N) === 1), pl = f && f.penL || [], ps = pl.reduce((a, x) => a + x[1], 0), end = "、" + nm(w.id) + " が繰り上がりで優勝"; win = { l: N, up: 1, t: !f ? nm(w.id) + " がゴール後の加算や失格で1位になった" : "先頭でゴールしたのは " + nm(f.id) + "。" + (/失格/.test(f.why || "") ? "レース後に" + f.why + "となり" + end : f.penS ? (pl.length && ps === f.penS ? pl.map(x => "L" + x[0] + " " + x[2]).join("、") + (pl.length > 1 ? "のペナルティで合計 " : "のペナルティで ") : "ペナルティで合計 ") + f.penS + " 秒加算され" + end : "ゴール後の裁定で" + end) }; } else { const L = l + 1, prev = l === 0 && a[0] !== 1 ? null : ids.find(o => at(o, l) === 1 && P[o].length > l && o !== w.id); const ps = prev != null && tl.find(x => x.k === "pass" && x.id === w.id && x.o === prev && Math.abs(x.l - L) <= 1), pit = prev != null && tl.find(x => x.k === "pit" && x.id === prev && x.l >= L - 1 && x.l <= L), dead = prev != null && (lg[prev] || []).length < L; win = l === 0 ? { l: 1, t: nm(w.id) + (w.grid === 1 ? " がポールから一度も先頭を渡さなかった" : " が1周目に先頭へ出て、そのまま逃げ切った") } : { l: L, t: nm(w.id) + (ps ? " が " + nm(prev) + " をコース上で抜いて先頭へ" : dead ? "：先頭の " + nm(prev) + " がリタイアして先頭へ" : pit ? "：先頭の " + nm(prev) + " がピットに入り、先頭へ" : " が" + (prev != null ? " " + nm(prev) + " の前に出て" : "") + "先頭へ") + "。以後は譲らなかった" }; if (L === 1) win.t = nm(w.id) + (w.grid === 1 ? " がポールから一度も先頭を渡さなかった" : " が1周目に先頭へ出て、そのまま逃げ切った"); } }
     const pits = {}; tl.filter(x => x.k === "pit").forEach(x => (pits[x.id] = pits[x.id] || []).push([x.l, x.to])); return { s: S.season, round: S.round + 1, name: tr.name, laps: N, pos, ord: ids, nm: Object.fromEntries(ids.map(id => [id, nm(id)])), out: res.filter(c => c.out).map(c => c.id), tm: Object.fromEntries(res.map(c => [c.id, c.tm])), pits, neu: neu.map(x => [x.k, x.l]), mine, win };
   }
   function finishSprint(R) {
@@ -3493,6 +3494,12 @@ function celebrate(rec, after) {
 /* ---------- レースの振り返り ---------- */
 const recapBtn = rec => (S().recaps || []).some(r => r.s === rec.s && r.round === rec.round && !r.sp === !rec.sp) ? `<button class="b" data-recap="${rec.s}-${rec.round}-${rec.sp ? 1 : 0}">{i:chart} 振り返りを見る</button>` : "";
 document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-recap]"); if (!b) return; const [a, r, sp] = b.dataset.recap.split("-").map(Number), rec = (S().recaps || []).find(x => x.s === a && x.round === r && !x.sp === !sp); if (rec) recapView(rec); });
+// コース上の最後の順位が正式な結果と違うか
+const rcLast = (r, id) => r.pos[id] && r.pos[id].length === r.laps + 1 ? parseInt(r.pos[id].slice(-1), 36) : null;
+const rcDiff = r => (r.win && (r.win.up || /加算や失格で/.test(r.win.t))) || r.ord.some((id, i) => !r.out.includes(id) && rcLast(r, id) != null && rcLast(r, id) !== i + 1);
+// 優勝が決まった場面の文。前の版で残した記録は、先頭でゴールした人をグラフから、加算を直前の結果から補う
+function rcWin(r) { if (r.win.up) return r.win.t; if (!/加算や失格で/.test(r.win.t)) return "L" + r.win.l + " " + r.win.t; const nm = id => { const d = F1.drv(id); return d ? d.name : r.nm[id]; }, f = r.ord.find(id => rcLast(r, id) === 1), l = r.sp ? S().lastSp : S().last; if (f == null || f === r.ord[0]) return r.win.t; const q = r.s === S().season && l && l.round === r.round && l.res.find(x => x.id === f), end = "、" + nm(r.ord[0]) + " が繰り上がりで優勝";
+  return "先頭でゴールしたのは " + nm(f) + "。" + (r.out.includes(f) ? "レース後に失格となり" : q && q.pen ? "ペナルティで合計 " + q.pen + " 秒加算され" : "ペナルティのタイム加算で順位を落とし") + end; }
 function recapView(r, cmp) {
   const nm = id => { const d = F1.drv(id); return d ? d.name : r.nm[id]; }, sn = id => esc(shortN(nm(id))), P = id => r.pos[id].split("").map(x => parseInt(x, 36)), my = r.mine.map(m => m.id);
   if (cmp == null) cmp = r.ord.find(id => !my.includes(id)); const sel = my.concat([cmp]), col = i => "var(--s" + (i + 1) + ")", n = r.ord.length;
@@ -3508,10 +3515,10 @@ function recapView(r, cmp) {
     ${ends.map(v => { const a = P(v.id), ex = x(a.length - 1); return `<path d="M${ex + 2} ${v.y0}L${W - Rm + 6} ${v.y}" stroke="var(--line)" fill="none"/><circle cx="${W - Rm + 9}" cy="${v.y}" r="4" fill="${col(v.i)}"/><text x="${W - Rm + 16}" y="${v.y + 4}" font-size="11" fill="var(--ink)">${sn(v.id).slice(0, 7)}</text>`; }).join("")}
     <line id="rcX" y1="${T - 4}" y2="${H - B + 4}" stroke="var(--ink)" stroke-dasharray="3 3" style="display:none"/></svg>`;
   const rows = []; for (let l = 0; l <= r.laps; l += 5) rows.push(l); if (rows[rows.length - 1] !== r.laps) rows.push(r.laps);
-  modal(`<h3>{i:chart} ${esc(r.name)}${r.sp ? " スプリント" : ""} の振り返り</h3>${r.win ? `<p class="small"><b>優勝が決まった場面</b>：L${r.win.l} ${esc(r.win.t)}</p>` : ""}
+  modal(`<h3>{i:chart} ${esc(r.name)}${r.sp ? " スプリント" : ""} の振り返り</h3>${r.win ? `<p class="small"><b>優勝が決まった場面</b>：${esc(rcWin(r))}</p>` : ""}
     ${r.mine.map((m, i) => `<div class="ctl"><b><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col(i)};margin-right:5px"></span>${esc(nm(m.id))}</b><div class="small">${esc(m.sum)}<span class="muted">抜いた ${m.up}・抜かれた ${m.dn}</span></div>${m.tp.length ? m.tp.map(q => `<div class="small" style="display:flex;gap:6px;margin-top:4px"><b class="${q.g ? "good" : "bad"}" style="flex:none;width:52px">${q.g ? "＋" : "−"} L${q.l}</b><span>${esc(q.t)}</span></div>`).join("") : '<div class="small muted">大きな分かれ目はなかった</div>'}${m.tip ? `<div class="small" style="margin-top:5px">{i:bulb} 次は：${esc(m.tip)}</div>` : ""}</div>`).join("")}
     <h3 style="margin-top:12px">順位の推移</h3><div class="row small"><label for="rcC" class="muted">比べる相手</label><select id="rcC" style="font-size:13px;padding:5px">${r.ord.filter(id => !my.includes(id)).map(id => `<option value="${id}" ${id === cmp ? "selected" : ""}>${r.out.includes(id) ? "R" : r.ord.indexOf(id) + 1 + "位"} ${esc(nm(id))}</option>`).join("")}</select></div>
-    <div id="rcT" class="small" style="min-height:38px;margin:6px 0" aria-live="polite"><span class="muted">グラフをなぞると、その周の順位が出る。○はピット、×はリタイア、灰色の帯は SC など。</span></div>${svg}
+    <div id="rcT" class="small" style="min-height:38px;margin:6px 0" aria-live="polite"><span class="muted">グラフをなぞると、その周の順位が出る。○はピット、×はリタイア、灰色の帯は SC など。</span></div>${svg}${rcDiff(r) ? '<p class="small muted">グラフはコース上の順位。ゴール後の加算や失格があったので、正式な結果とは違う。</p>' : ""}
     <details style="margin-top:8px"><summary class="small">数字で見る</summary><table><tr><th>周</th>${sel.map(id => `<th class="n">${sn(id)}</th>`).join("")}</tr>${rows.map(l => `<tr><td>${l ? "L" + l : "予選"}</td>${sel.map(id => { const v = P(id)[l]; return `<td class="n">${v == null ? "−" : v}</td>`; }).join("")}</tr>`).join("")}</table></details>
     <button class="b p big" style="margin-top:10px" data-x>閉じる</button>`);
   $("#rcC").onchange = ev => { const st = $("#modal .sheet").scrollTop; recapView(r, +ev.target.value); $("#modal .sheet").scrollTop = st; };
