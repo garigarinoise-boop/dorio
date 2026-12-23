@@ -1086,17 +1086,21 @@ const F1 = (() => {
       c.redTyre = R.sc.red; parkNow = true;
       if (c.redKeep) { c.redKeep = false; pitTo = null; if (c.tm === S.my) say(R, "{i:rf} " + d.name + "：赤旗中もタイヤはそのまま", true); }
       else {
-        const wR = R.rainRed ? Math.min(R.wet, R.rainRedTo) : R.redWx ? R.redWx.wet : R.wet; let k = pitTo || (wR >= 0.22 ? bestTyres(wR)[0].comp : nextComp(c)); pitTo = null;
+        const wR = R.rainRed ? Math.min(R.wet, R.rainRedTo) : R.redWx ? R.redWx.wet : R.wet; const lap0 = R.redLap != null ? Math.min(c.lap, R.redLap) : c.lap, left0 = R.laps - lap0, wF = redWet(R, wR, lap0), dryC = z => ["S", "M", "H"].includes(z); let k = byReq ? pitTo : wF >= 0.22 ? (wF >= 0.78 ? "W" : "I") : c.tm === S.my && !c.autoReact ? nextComp(c) : redPlan(R, c, left0, null).k; pitTo = null;
         if (c.sets && !setsLeft(c.sets, k)) k = (["I", "W"].includes(k) ? ["I", "W"] : ["M", "H", "S"]).find(z => setsLeft(c.sets, z)) || c.comp;
         const setAge = c.sets ? (takeSet(c.sets, k) || 0) : 0;
         if (c.dw) { R.dwSum = (R.dwSum || 0) + c.dw; R.dwN = (R.dwN || 0) + 1; } c.dw = 0; c.saidDirty = false; c.saidTyre = false; c.comp = k; c.age = setAge; if (!c.used.includes(k)) c.used.push(k);
-        const nx = c.plan.stops[c.stopsDone]; if (nx && nx.comp === k && c.lap >= nx.lap - 15) c.stopsDone++;
+        c.lastPit = lap0;
+        if (dryC(k) && wF < 0.22) { const st = redPlan(R, c, left0, k).stops.map(x => ({ lap: lap0 + x.p, comp: x.k })), was = c.plan.stops.slice(c.stopsDone).map(x => x.lap + x.comp).join(); c.plan = Object.assign({}, c.plan, { stops: c.plan.stops.slice(0, c.stopsDone).concat(st) }); if (c.tm === S.my && was !== st.map(x => x.lap + x.comp).join()) say(R, "{i:wrench} " + d.name + "：新しいタイヤに合わせて予定を立て直した（" + (st.length ? st.map(x => "L" + x.lap + " " + TYRE[x.comp].n).join("、") : "このまま最後まで") + "）", true); }
         say(R, "{i:rf} " + d.name + "：赤旗中に無料でタイヤ交換 → " + TYRE[k].n + (setAge ? "（中古 " + setAge + "周）" : "（新品）"), c.tm === S.my);
       }
     }
+    // 赤旗明け：グリッドに並び直す周は、CPU とおまかせの車はピットに入らない（路面にまったく合わないタイヤのときだけ入る）
+    const grid0 = !parkNow && ((R.sc && R.sc.red && c.redTyre === R.sc.red && R.sc.left <= 1) || (!R.sc && !R.vsc && R.rs && R.rs.standing && c.rsDone !== R.rs.id));
+    if (grid0 && pitTo && !byReq && (c.tm !== S.my || c.autoReact) && !(R.wet > 0.3 && ["S", "M", "H"].includes(c.comp))) pitTo = null;
     if (pitTo && R.laps - c.lap >= 1) {
       const crew = tm.staff.crew.skill + (fl(tm, "pit") - 1) * 0.8 + (tm.nat === tr.c ? 5 : 0) + moraleB(tm) * 4, stat = 1.9 + (100 - crew) * 0.025 + Math.abs(gauss()) * 0.25, err = rnd() < 0.003 ? ri(8, 15) : rnd() < 0.02 + Math.max(0, 100 - crew) * 0.0014 ? ri(2, 7) : 0;
-      const loss = (R.sc ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err, bw = boxWait(R, c); extra += loss + bw; pvL += loss - stat - err; pvS += stat + err; pvW = bw; pvD = boxUse(R, c, stat + err, bw); { const o = { id: c.id, l: c.lap, to: pitTo, s: r1(loss + bw), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }; if (bw >= 0.1) o.w = r1(bw); tlog(R, "pit", o); } pitIncident(R, c, tm, d, tr, crew);
+      const loss = (R.sc && !grid0 ? tr.pit * 0.5 : R.vsc ? tr.pit * 0.6 : tr.pit) + stat + err, bw = boxWait(R, c); extra += loss + bw; pvL += loss - stat - err; pvS += stat + err; pvW = bw; pvD = boxUse(R, c, stat + err, bw); { const o = { id: c.id, l: c.lap, to: pitTo, s: r1(loss + bw), e: err, n: R.sc ? "sc" : R.vsc ? "vsc" : null }; if (bw >= 0.1) o.w = r1(bw); tlog(R, "pit", o); } pitIncident(R, c, tm, d, tr, crew);
       if (c.sets && !setsLeft(c.sets, pitTo)) { const alt = (["I", "W"].includes(pitTo) ? ["I", "W"] : ["M", "H", "S"]).find(z => setsLeft(c.sets, z)); say(R, "{i:warn} " + d.name + "：" + TYRE[pitTo].n + "のセットが残っていない" + (alt ? " → " + TYRE[alt].n : ""), c.tm === S.my); if (alt) pitTo = alt; }
       const setAge = c.sets ? (takeSet(c.sets, pitTo) || 0) : 0;
       if (c.tm !== S.my && S.rivalStop !== false) { const ord = order(R), i = ord.indexOf(c); [ord[i - 1], ord[i + 1]].forEach((m, j) => { if (m && m.tm === S.my && !m.out && !m.fin && !m.pitReq && !m.cover && m.lap - m.lastPit > 3 && Math.abs(m.tot - c.tot) < 5 && R.laps - m.lap > 3) R.alerts.push({ k: "rivalpit", id: m.id, who: c.id, rel: j === 0 ? "後ろ" : "前" }); }); }
@@ -1276,6 +1280,14 @@ const F1 = (() => {
   function startSC(R, why) { R.neutralId = (R.neutralId || 0) + 1; R.cars.forEach(c => c.drs = false); R.drsFrom = 999; R.sc = { left: ri(3, 5), from: R.lap }; tlog(R, "sc", {}); scScale(R); R.scCount++; say(R, "{i:sc} L" + Math.max(1, R.lap) + " セーフティカー出動" + (why ? "：" + why : "") + "（ピットの損失が半分）", true); R.alerts.push({ k: "sc" }); }
   // タイヤだけのタイム（新品との比較用）
   function tyreTime(R, c, comp, age) { const tr = TRACKS[R.tr], tm = team(c.tm), d = drv(c.id), T = TYRE[comp], wf = trueWf(comp), w = tr.wear * S.regs.wear * (1.12 - ((EQV ? A(d, "tyre") : 75 + (A(d, "tyre") - 75) * 2.8) + engE(tm, d) * 3) / 250) * carWear(tm) * wf; let t = T.off + trueOff(comp) + T.deg * age * w; const life = T.life / (tr.wear * S.regs.wear * wf); return t + cliffT(age, life); }
+  // 赤旗のタイヤ選び：再開して3周ほどの間の、いちばん濡れる見込み
+  function redWet(R, w, lap) { if (w < 0.18 || R.rainRed) return w; const at = R.redWx ? R.redWx.rainAt : R.rainAt; let m = w; for (let j = 1; j <= 3; j++) if (at > 0 && lap + j >= at && lap + j < at + R.rainLen && w < R.rainTo) { w = Math.min(R.rainTo, w + 0.07); m = Math.max(m, w); } return m; }
+  // 赤旗で替えたあと、残り left 周の走り方（あと0〜2回）を選ぶ。fix：タイヤが決まっているとき。2種類使う義務も守る
+  function redPlan(R, c, left, fix) { const tr = TRACKS[R.tr], loss = tr.pit + 2.4 + passNeed(tr) * 2, sk = stratSk(team(c.tm)), D = ["S", "M", "H"], A0 = {}, nz = {}; D.forEach(k => { const a = [0]; for (let j = 1; j <= left; j++) a[j] = a[j - 1] + tyreTime(R, c, k, j); A0[k] = a; nz[k] = gauss() * 2 * (100 - sk) / 50; });
+    const n = k => c.sets ? setsLeft(c.sets, k) : 9, av = D.filter(k => n(k) > 0), first = fix ? [fix] : av.length ? av : D, ok = l => R.sp || new Set(c.used.concat(l)).size >= 2, has = l => D.every(k => l.filter((x, i) => x === k && (i || !fix)).length <= n(k)); let best = null, any = null;
+    const put = (v, l, ps) => { const o = { v, k: l[0], stops: ps.map((p, i) => ({ p, k: l[i + 1] })) }; if (!any || v < any.v) any = o; if (ok(l) && has(l) && (!best || v < best.v)) best = o; };
+    first.forEach(k => { put(A0[k][left] + nz[k], [k], []); D.forEach(k2 => { for (let p = 5; p <= left - 3; p++) { put(A0[k][p] + loss + A0[k2][left - p] + nz[k], [k, k2], [p]); if (left > 30) D.forEach(k3 => { for (let q = p + 8; q <= left - 8; q += 2) put(A0[k][p] + A0[k2][q - p] + A0[k3][left - q] + loss * 2 + nz[k], [k, k2, k3], [p, q]); }); } }); });
+    return best || any; }
   const nextComp = c => { const nx = c.plan.stops[c.stopsDone]; if (nx) return nx.comp; return c.comp === "S" ? "M" : c.comp === "M" ? "H" : "M"; };
   // 前の車に対してアンダーカットが効くか・ピット後に何位で戻るか
   // 前の車に対してアンダーカットが効くか・ピット後に何位で戻るか（今の時点の「何周目のどこにいるか」で比べる）
