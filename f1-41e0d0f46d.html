@@ -1188,7 +1188,7 @@ const F1 = (() => {
     }
     c.qOff = R.sc ? extra : 0; c.lt = end - c.lapEnd; c.lapStart = c.lapEnd; c.lapEnd = end; if (stand) { c.lapStart = stand; c.lt = end - stand; }
     if (pvL) { c.pv = { d: c.lt, l: pvL, s: pvS }; if (pvW || pvD) { c.pv.w = pvW; c.pv.W = pvD; } }
-    if (isLeader(R, c)) { leaderLap(R); if (scLead && !R.sc && R.rs && R.rs.lap === R.lap) { c.rsDone = R.rs.id; c.rsAt = c.lap; const dl = rsDelta(R, c, true); if (R.rs.go) c.lapStart = R.rs.go + ((R.rs.pos[c.id] || 1) - 1) * 0.25; c.lapEnd = c.lapStart + ltRace + dl; c.lt = c.lapEnd - c.lapStart; } }
+    if (isLeader(R, c)) { leaderLap(R); if (scLead && !R.sc && R.rs && R.rs.lap === R.lap) { c.rsDone = R.rs.id; c.rsAt = c.lap; const dl = rsDelta(R, c, true); if (R.rs.go) { const s0 = c.lapStart, b = R.box && R.box[c.tm]; c.lapStart = R.rs.go + ((R.rs.pos[c.id] || 1) - 1) * 0.25; if (pvL && b && b.id === c.id) { b.free += c.lapStart - s0; b.show += c.lapStart - s0; } } c.lapEnd = c.lapStart + ltRace + dl; c.lt = c.lapEnd - c.lapStart; } }
   }
   const isLeader = (R, c) => R.cars.filter(x => !x.out).every(x => x === c || x.lap < c.lap || (x.lap === c.lap && x.tot > c.tot));
   function leaderLap(R) {
