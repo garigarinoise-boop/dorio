@@ -3162,7 +3162,7 @@ function drawTrack() {
     let p = p0; if (side) { const q1 = posAt(geo, f + 0.002), ddx = X(q1) - X(p0), ddy = Y(q1) - Y(p0), dl2 = Math.hypot(ddx, ddy) || 1; p = [p0[0] + (-ddy / dl2 * side) / bw, p0[1] + (ddx / dl2 * side) / (bw / 1.6)]; }
     let cx = X(p), cy = Y(p); if (pit) { const q = laneAt(pit.u), o = pit.stop ? 6 : 0; cx = lx(q) + q[2] * o; cy = ly(q) + q[3] * o; }
     ctx.beginPath(); ctx.arc(cx, cy, mine ? 8 : 6, 0, Math.PI * 2); ctx.fillStyle = tm.color; ctx.fill(); ctx.lineWidth = mine ? 3 : 1.5; ctx.strokeStyle = mine ? paint : tm.color2; ctx.stroke();
-    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText((n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0]) + (pit && pit.stop ? " 停止" + pit.s.toFixed(1) + "秒" : pit && pit.wait && pit.w >= 0.1 ? " 待ち" + pit.w.toFixed(1) + "秒" : pit ? " PIT" : ""), cx, pit && pit.w != null ? cy - 25 : cy - 12); /* 続けて入った後ろの車は上の段に出す */ }
+    if (mine) { const n0 = F1.drv(c.id).name; ctx.fillStyle = paint; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.fillText((n0.includes("・") ? n0.split("・").pop() : n0.split(" ")[0]) + (pit && pit.stop ? " 停止" + pit.s.toFixed(1) + "秒" : pit && pit.wait && pit.w >= 0.1 ? " 待ち" + pit.w.toFixed(1) + "秒" : pit ? " PIT" : ""), cx, pit && pit.w != null ? cy - 36 : cy - 12); /* 続けて入った後ろの車は上の段に出す */ }
   });
   if (U.seq && !started) { const sq = U.seq, n = sq.t < SEQ.form ? 0 : Math.min(5, Math.floor((sq.t - SEQ.form) / SEQ.light) + 1), out = sq.t >= SEQ.form + 5 * SEQ.light + sq.hold;
     const bw = 5 * 34 + 20, bx = (W - bw) / 2, by = 10; ctx.fillStyle = "rgba(0,0,0,0.75)"; ctx.fillRect(bx, by, bw, 44);
