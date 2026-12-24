@@ -3540,7 +3540,7 @@ const SND = (() => {
   // ctx を渡すと、そこに組み立てる（試験では OfflineAudioContext）
   function build(ctx) {
     const b = { ctx }, G = (v, to) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
-    b.lim = ctx.createDynamicsCompressor(); b.lim.threshold.value = -12; b.lim.ratio.value = 12; b.lim.connect(ctx.destination);
+    b.lim = ctx.createDynamicsCompressor(); b.lim.threshold.value = -12; b.lim.ratio.value = 12; b.lim.connect(G(0.3, ctx.destination)); /* 全体の大きさ（ユーザー 2026-12-25「デカい、音が」で 1 → 0.3） */
     b.n = G(lv("n"), b.lim); b.e = G(lv("e"), b.lim); b.r = G(lv("r"), b.lim);
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; b.noise = buf;
     b.eg = G(0, b.e); b.lp = ctx.createBiquadFilter(); b.lp.type = "lowpass"; b.lp.frequency.value = 500; b.lp.Q.value = 0.8; b.lp.connect(b.eg);
