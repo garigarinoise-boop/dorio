@@ -1132,7 +1132,7 @@ const F1 = (() => {
         const l = 3 + rnd() * 6; extra += l; R.dampOff = (R.dampOff || 0) + 1; say(R, "{i:swirl} L" + c.lap + " " + d.name + "：濡れた所に乗ってコースオフ（" + l.toFixed(1) + "秒ロス）", mine);
       }
     }
-    let lt = lapTime(R, c) + extra; const ltRace = lt;
+    let lt = lapTime(R, c) + extra; const ltRace = lt, nid0 = R.neutralId;
     // SC 中：先頭は SC の後ろをゆっくり、ほかは列に追いつくまで少し速く走り、追いついたら前の車の 0.6 秒後ろに並ぶ（周回遅れも含めて、コース上の並び順で）
     const scLead = R.sc && isLeader(R, c);
     if (R.sc) lt = Math.max(lt - extra, tr.base * (scLead && c.lastPit !== c.lap ? 1.38 : 1.2)) + extra; // ピットに入る周の1位は SC に押さえられない
@@ -1201,6 +1201,8 @@ const F1 = (() => {
     }
     c.qOff = R.sc ? extra : 0; c.lt = end - c.lapEnd; c.lapStart = c.lapEnd; c.lapEnd = end; if (stand) { c.lapStart = stand; c.lt = end - stand; }
     if (pvL) { c.pv = { d: c.lt, l: pvL, s: pvS }; if (pvN) c.pv.n = pvN; if (pvW || pvD) { c.pv.w = pvW; c.pv.W = pvD; } }
+    // この周の計算の途中（接触など）で SC・VSC が出たら、本人のこれからの1周も同じだけ遅くする
+    if (!EQV && R.neutralId !== nid0) { R.neuFix = (R.neuFix || 0) + 1; if (R.sc) scScale(R, c); else if (R.vsc) vscScale(R, true, c); }
     if (isLeader(R, c)) { leaderLap(R); if (scLead && !R.sc && R.rs && R.rs.lap === R.lap) { c.rsDone = R.rs.id; c.rsAt = c.lap; const dl = rsDelta(R, c, true); if (R.rs.go) { const s0 = c.lapStart, b = R.box && R.box[c.tm]; c.lapStart = R.rs.go + ((R.rs.pos[c.id] || 1) - 1) * 0.25; if (pvL && b && b.id === c.id) { b.free += c.lapStart - s0; b.show += c.lapStart - s0; } } c.lapEnd = c.lapStart + ltRace + dl; c.lt = c.lapEnd - c.lapStart; } }
   }
   const isLeader = (R, c) => R.cars.filter(x => !x.out).every(x => x === c || x.lap < c.lap || (x.lap === c.lap && x.tot > c.tot));
@@ -1272,9 +1274,9 @@ const F1 = (() => {
   // VSC は全車が同時にペースを落とす：出た瞬間・終わった瞬間に、走っている途中の周の残りを同じ割合で伸ばす／戻す（線を越えた順で差がつかないように）
   // 周の終わりを ne に変えるとき、今の位置（周の何割か）が変わらないよう周の始まりもずらす（画面で車が飛ばないように）
   const keepPos = (R, c, ne) => { secMark(R, c); const L = c.lapEnd - c.lapStart, p = L > 0 ? (R.t - c.lapStart) / L : 0; if (p > 0 && p < 1) c.lapStart = (R.t - p * ne) / (1 - p); c.lapEnd = ne; };
-  function vscScale(R, on) { const base = TRACKS[R.tr].base; R.cars.forEach(c => { if (c.out || c.fin || c.lapEnd <= R.t) return; if (on) { const k = Math.max(1, base * 1.35 / Math.max(1, c.lapEnd - c.lapStart)); keepPos(R, c, R.t + (c.lapEnd - R.t) * k); c.vscF = k; } else if (c.vscF) { keepPos(R, c, R.t + (c.lapEnd - R.t) / c.vscF); c.vscF = null; } }); }
+  function vscScale(R, on, one) { const base = TRACKS[R.tr].base; (one ? [one] : R.cars).forEach(c => { if (c.out || c.fin || c.lapEnd <= R.t) return; if (on) { const k = Math.max(1, base * 1.35 / Math.max(1, c.lapEnd - c.lapStart)); keepPos(R, c, R.t + (c.lapEnd - R.t) * k); c.vscF = k; } else if (c.vscF) { keepPos(R, c, R.t + (c.lapEnd - R.t) / c.vscF); c.vscF = null; } }); }
   // SC が出た瞬間：線を越えた順で差がつかないよう、全車の走っている途中の周の残りを SC のペースまで伸ばす
-  function scScale(R) { const base = TRACKS[R.tr].base; R.cars.forEach(c => { if (c.out || c.fin || c.lapEnd <= R.t) return; const k = Math.max(1, base * 1.25 / Math.max(1, c.lapEnd - c.lapStart)); keepPos(R, c, R.t + (c.lapEnd - R.t) * k); c.vscF = null; }); }
+  function scScale(R, one) { const base = TRACKS[R.tr].base; (one ? [one] : R.cars).forEach(c => { if (c.out || c.fin || c.lapEnd <= R.t) return; const k = Math.max(1, base * 1.25 / Math.max(1, c.lapEnd - c.lapStart)); keepPos(R, c, R.t + (c.lapEnd - R.t) * k); c.vscF = null; }); }
   const AQ_K = 0.03; // アクアプレーニングの起きやすさ（グリーンで大雨を走るとき、1台・1周あたり、立ち水80%で）
   const SC_K = 0.3; // 1周あたりの SC 自然発生の係数（サーキットごとの tr.sc に掛ける）
   function startVSC(R) { R.neutralId = (R.neutralId || 0) + 1; R.cars.forEach(c => c.drs = false); R.vsc = { left: ri(1, 3) }; tlog(R, "vsc", {}); vscScale(R, true); R.vscCount = (R.vscCount || 0) + 1; say(R, "{i:sc} L" + R.lap + " バーチャルセーフティカー（全車ペースダウン・差はそのまま）", true); R.alerts.push({ k: "vsc" }); }
@@ -2431,14 +2433,19 @@ const F1 = (() => {
   let slot = clamp(+(ls.get("f1_slot") || 1) || 1, 1, SLOTS);
   const slotKey = n => n === 1 ? KEY : KEY + "_s" + n, bkKey = n => slotKey(n) + "_bk";
   const bkList = n => { try { return JSON.parse(ls.get(bkKey(n)) || "[]"); } catch (e) { return []; } };
-  function save() { if (!S) return; S.rs = RS; S.uid = uid; ls.set(slotKey(slot), JSON.stringify(S)); }
+  const rbKey = n => slotKey(n) + "_rb", rbList = n => { try { return JSON.parse(ls.get(rbKey(n)) || "[]"); } catch (er) { return []; } }, PRE_N = 2;
+  const dropRb = () => { for (let n = 1; n <= SLOTS; n++) ls.del(rbKey(n)); };
+  function rbPut(label, data) { let l = [{ t: Date.now(), label, data }].concat(rbList(slot)).slice(0, PRE_N); ls.del(rbKey(slot)); while (l.length && !ls.set(rbKey(slot), JSON.stringify(l))) l = l.slice(0, -1); }
+  function save() { if (!S) return; S.rs = RS; S.uid = uid; const js = JSON.stringify(S); if (!ls.set(slotKey(slot), js)) { dropRb(); ls.set(slotKey(slot), js); } }
+  // スタート直前（グリッドが決まり、まだ走り出していない状態）を残す
+  function raceBackup() { if (!S || !S.race || S.race.started) return; save(); rbPut("第" + S.season + "シーズン 第" + (S.round + 1) + "戦 " + TRACKS[S.race.tr].name + (S.race.sp ? " スプリント" : " 決勝") + "のスタート前", JSON.stringify(S)); }
   // 枠の中身の見出し（チーム名・シーズン・何戦目）
   function slotInfo(n) { const raw = ls.get(slotKey(n)); if (!raw) return null; try { const d = JSON.parse(raw), tm = d.my != null ? d.teams.find(x => x.id === d.my) : null; return { team: tm ? tm.name : "（チーム未選択）", color: tm ? tm.color : "#888", season: d.season, round: d.round, phase: d.phase, kb: Math.round(raw.length / 1024), n: d.calendar.length }; } catch (e) { return { team: "（読めないデータ）", season: 0, round: 0 }; } }
   function useSlot(n) { save(); slot = clamp(n, 1, SLOTS); ls.set("f1_slot", String(slot)); S = null; return load(); }
   // シーズンの区切りで自動バックアップ（各枠 新しい順に4つまで。容量が足りなければ古いものから捨てる）
   function backup(label) { if (!S) return; save(); const list = bkList(slot); list.unshift({ t: Date.now(), label, data: ls.get(slotKey(slot)) }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); }
-  const backups = () => bkList(slot).map(b => ({ t: b.t, label: b.label }));
-  function restoreBackup(i) { const b = bkList(slot)[i]; if (!b) return { ok: false, msg: "ありません" }; const cur = S ? JSON.stringify(S) : null; if (!load(b.data)) return { ok: false, msg: "読み込めませんでした" }; if (cur) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "巻き戻す前の状態", data: cur }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } return { ok: true, msg: "「" + b.label + "」に戻しました" }; }
+  const allBk = () => rbList(slot).map((b, i) => ({ b, rb: 1 })).concat(bkList(slot).map(b => ({ b, rb: 0 }))), backups = () => allBk().map(x => ({ t: x.b.t, label: x.b.label, race: x.rb }));
+  function restoreBackup(i) { const x = allBk()[i], b = x && x.b; if (!b) return { ok: false, msg: "ありません" }; const cur = S ? JSON.stringify(S) : null; if (!load(b.data)) return { ok: false, msg: "読み込めませんでした" }; if (cur && x.rb) { ls.del(rbKey(slot)); const l = [b, { t: Date.now(), label: "巻き戻す前の状態", data: cur }]; if (!ls.set(rbKey(slot), JSON.stringify(l))) ls.set(rbKey(slot), JSON.stringify([b])); save(); } else if (cur) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "巻き戻す前の状態", data: cur }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } return { ok: true, msg: "「" + b.label + "」に戻しました" }; }
   // 書き出し・読み込み（読み込む前に今の状態をバックアップに残す）
   function importSave(txt) { const cur = S ? JSON.stringify(S) : null; if (!load(txt)) { if (cur) load(cur); return { ok: false, msg: "読み込めませんでした（このゲームのセーブではないか、旧版のセーブです）" }; } if (cur) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "読み込む前の状態", data: cur }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } return { ok: true, msg: "読み込みました" }; }
   // 国ごとの名前になる前のセーブ：日本人以外のドライバーを付け替える。名前はニュース・記録・F2の王者などの文の中にもあるので、セーブの文字ごと置き換える
@@ -2493,7 +2500,7 @@ const F1 = (() => {
   const namesInfo = () => NT ? { title: NT.title, grid: !!(NT.grid && NT.grid.length) } : null;
   try { const t = fixT(JSON.parse(ls.get(NKEY) || "null")); if (t && !checkNames(t)) { NT = t; ntConst(); } } catch (er) { }
   function load(txt) { try { let d = JSON.parse(txt != null ? txt : ls.get(slotKey(slot)) || "null"); if (!d || !d.teams || d.v !== 2) return false; d = ntSync(d); S = d.nameV === 2 ? d : renameByNat(d); const renamed = d.nameV !== 2; RS = d.rs; uid = d.uid; if (S.gtV !== 1) migrateGrowth(); if (!S.f2) { S.f2 = { drivers: [], results: [], champs: [] }; S.academy = {}; S.teams.forEach(tm => S.academy[tm.id] = []); for (let k = 0; k < 22; k++) S.f2.drivers.push(newF2Driver(ri(17, 21)).id); } if (renamed) RS = S.rs; migrate(); retroEvents(); save(); return true; } catch (e) { return false; } }
-  function wipe() { if (S) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "やり直す前の状態", data: JSON.stringify(S) }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } ls.del(slotKey(slot)); if (slot === 1) ls.del("f1_manager_save_v1"); S = null; }
+  function wipe() { if (S) { const list = bkList(slot); list.unshift({ t: Date.now(), label: "やり直す前の状態", data: JSON.stringify(S) }); let l = list.slice(0, BK_MAX); while (l.length && !ls.set(bkKey(slot), JSON.stringify(l))) l = l.slice(0, -1); } ls.del(slotKey(slot)); ls.del(rbKey(slot)); if (slot === 1) ls.del("f1_manager_save_v1"); S = null; }
   const exportSave = () => { save(); return JSON.stringify(S); };
 
   const estLife = (comp, tr, est, paceW) => Math.round(TYRE[comp].life / (tr.wear * S.regs.wear * (paceW || 1) * (est && est.wf[comp] || 1)));
@@ -2504,7 +2511,7 @@ const F1 = (() => {
   const passNeed = tr => r1(0.25 + (1 - tr.ovt) * 1.6);
   // SC・VSC が出る確率の見積もり（コースの事故の起きやすさ＋周回数＋市街地。自動試験に合わせた式）
   const scChance = tr => { const L = tr.laps, rand = 1 - Math.pow(1 - tr.sc * SC_K, L - 3), crash = 1 - Math.exp(-L * (tr.street ? 0.012 : 0.007)); return { sc: Math.round((1 - (1 - rand) * (1 - crash)) * 100), vsc: Math.round((1 - Math.exp(-L * 0.0085)) * 100) }; };
-  return { TLN, TLEST, penDue, scoutView, sendScout, hireScout, fireScout, passJr, jrSeen, regOf, REG_N, titleCond, titleLive, titleNow, titleLeft, contend, trSec, dAt, secOf, secLive, secQ, secRank, secDelta, lapPos, goPos, pitLn, tE, boxAhead, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
+  return { raceBackup, TLN, TLEST, penDue, scoutView, sendScout, hireScout, fireScout, passJr, jrSeen, regOf, REG_N, titleCond, titleLive, titleNow, titleLeft, contend, trSec, dAt, secOf, secLive, secQ, secRank, secDelta, lapPos, goPos, pitLn, tE, boxAhead, cleanLt, pitPos, lapFrac, liveOrder, setDates, realY, CAL26, CAL27, sprWk, sprDue, sprDone, sprLaps, runSprint, sprCosts, bondOf, bondList, addBond, BOND_L, mateB, feudOf, feudList, addFeud, FEUD_L, RECS, careerTop, statA: A, dPace, SUBK, hidView, setNames, namesInfo, depQ, depNow, engSal, capOk, DEP_Y, offEvView, answerOffEv, genOffEv, puChr, puPowerT, puSplit, chrLabel, testDays, testDefault, runTest, earlyK, tyreWin, tyreWinView, applyTyreWin, regNote, fage, facLeft, renewFac, renewCost, renewTime, engFitL: (x, d) => x.known[d.id] ? fitLabel(engFit(x, d)) : null, engOf, engE, engChem, engHint, fitLabel, engPool, hireEng, swapEng, engSync, puAvail, answerWorks, answerBuy, BUYERS, atrPct, setATR, heatChance, heatView, heatLoss, heatDecl, vestState, strain, VEST, vestPref, licPts, LIC_MAX, setReserve, carRows, FM, formD, ncRoom, gtView, GT, gtStep, assignGrowth, evView, jrOf, setJunior, JR_FOCUS, JR_INT, JR_ORD, answerEvent, startRed, loyalOf, teamAppeal, transferFee, willMove, willTxt, answerOffer, poachList, poach, calRange, RACE_OPTS, setRaces, SLOTS, slotNo: () => slot, slotInfo, useSlot, backups, restoreBackup, importSave, NC, NC_REL, ncCost, buildNewCar, renewDriver, releaseDriver, signDriver, setPU, offStep, startSeason, puUsers, PU_MAX, salaryOf, FACS, fl, facCost, facTime, buildFac, stratSk, moraleOf, scChance, weatherOutlook, bestTyres, wetLabel, planOptions, undercut, drsZones, drsGain, nextComp, passNeed, NATIONS, natName, STAT_N, FOCUS, SIZE, projCap, projQuote, orderPart, setUse, specOf, carWear, homeB, feverF, AERO_K, CHAS_K, wk, runPractice, PROGS, estLife, ALLOC, setsLeft, planAges, f2Table, joinAcademy, leaveAcademy, promote, academyOf, academyFee, potView, newGame, chooseTeam, newEntrant, driverCandidates, confirmDrivers, signCost, setupRace, advance, order, carAt, bestPlan, recPlan, planCost, develop, devCost, capLeft, spent, PARTS, driverTable, teamTable, teamOf, endSeason, swapDriver, hireStaff, track, TRACKS, TYRE, PACE, FUEL, POINTS, REG_TYPES, perfDelta, carPace, puPower, traits, team, drv, pu, me, money, save, load, wipe, exportSave, get S() { return S; }, rnd, driverDev };
 })();
 
 </script>
@@ -2694,7 +2701,7 @@ function helpPage() {
     ${sec("5. チーム運営（{i:user} チーム）", ["ドライバーの契約・育成（F2のジュニア）・スタッフの引き抜き・お金の確認。", "<b>施設</b>：風洞・工場・シミュレーター・ピット練習場などをレベル10まで上げられる。費用は4年に分けて予算上限に入る（2026年の規則と同じ考え方）。車の開発と上限を取り合う。", "<b>士気</b>：勝つ・順位を大きく上げると上がり、リタイアで下がる。高いとピットが速く、開発が伸び、ミスが減る。"])}
     ${sec("ドライバーの能力（22項目）", ["<b>運転</b>：一発の速さ＝予選／ロングラン＝決勝の周回／低速コーナー・ブレーキング・トラクション＝低速の多いコース／高速コーナー＝高速の多いコース／タイヤ管理＝タイヤの減り／エネルギー管理＝電気の配分と燃料（パワーの効くコースと燃料セーブ中）／雨／正確さ＝壁に当てない・トラックリミット（市街地で大事）", "<b>バトル</b>：攻め＝抜く／守り＝抜かれない・終盤のブロック／スタート＝1周目の加速／位置取り＝1周目と競り合いで接触しない", "<b>メンタル</b>：冷静さ＝焦ってのミス・フライング／集中力＝レース後半のミス／安定感＝毎周のタイムのぶれ／攻撃性＝抜きやすいが接触も増える（両刃）／チームプレー＝チームオーダーに従う（低いと無視することがある）", "<b>技術・体</b>：フィードバック＝フリー走行の測定の正確さ・セッティング・マシン開発／適応力＝初めて走るコースと規則変更の年／体力＝暑いレースとレース後半", "<b>隠れた能力</b>：大舞台＝地元GPと最後の3戦で速くなる（遅くなる）／プロ意識＝伸び方と衰え方。F1 で走るほど幅が狭まる", "速さ（総合）は運転の6項目の平均。性格（チームプレー・攻撃性・隠れた能力）はほとんど変わらない。"])}
     ${sec("6. シーズンオフ", ["全戦が終わったら「シーズンを終える」。振り返り → ドライバー → PU → 新車 → スタッフ → 予算・施設 → 開幕 の順に1つずつ決める。", "契約が切れるドライバーは延長か放出を決めるまで先へ進めない。", "移籍：チームの魅力（前年の順位・予算・士気）とドライバーの愛着（在籍年数と成績で上がる）で決まる。君のドライバーに打診が来たら、売る（移籍金が入る）・昇給して引き留める・断る（愛着と士気が下がる）から選ぶ。シートが空いていれば他チームから引き抜ける。契約切れのドライバーは移籍金なしで出ていく。", "新車はコンセプトと力の入れ具合を選ぶ。お金を足せば同じ部品を2種類（例：ダウンフォース型とストレート型）作れる。"])}
-    ${sec("7. セーブ（{i:save}）", ["進み具合は自動で保存される。セーブ枠は3つ。別のチームを並行して遊べる。", "シーズンが終わったときと開幕の直前に、自動でバックアップが残る。失敗したらその時点に戻せる。", "スマホとPCで続きを遊ぶときは「ファイルに書き出す」→ もう一方で「ファイルから読み込む」。", "ブラウザのデータを消すと枠もバックアップも消える。大事なところでファイルに書き出しておく。"])}
+    ${sec("7. セーブ（{i:save}）", ["進み具合は自動で保存される。セーブ枠は3つ。別のチームを並行して遊べる。", "決勝とスプリントのスタート直前、シーズンの終わり、開幕の直前に、自動でバックアップが残る。右上のセーブから、その時点に戻せる。", "スマホとPCで続きを遊ぶときは「ファイルに書き出す」→ もう一方で「ファイルから読み込む」。", "ブラウザのデータを消すと枠もバックアップも消える。大事なところでファイルに書き出しておく。"])}
     ${sec("コツ", ["ソフトは速いが減りが早い。予選で使うと決勝用の新品が減る。", "冷静さの低いドライバーに「攻める」を長く続けさせない。", "施設もパーツ開発も予算上限を使う。上位チームほど、どちらに回すかの判断が要る。"])}
     <h4 style="margin:12px 0 4px">画面ごとのガイド</h4><div class="row"><button class="b" id="gReset">もう一度最初から出す</button><button class="b" id="gOff">${GSEEN.off ? "出すようにする" : "すべて出さない"}</button></div>
     <button class="b p big" data-x style="margin-top:12px">閉じる</button>`);
@@ -2731,8 +2738,8 @@ function savePage() {
   const bk = S() ? F1.backups() : [];
   modal(`<h3>セーブ</h3><p class="small muted">進み具合は自動で保存される。ここでは枠の切り替え、前の時点への巻き戻し、別の端末への持ち出しができる。</p>
     <h4 style="margin:12px 0 4px">セーブ枠</h4><p class="small muted" style="margin:0 0 4px">別のチーム・別のシリーズを並行して遊べる。</p>${slotCards(false)}
-    <h4 style="margin:14px 0 4px">自動バックアップ（この枠）</h4><p class="small muted" style="margin:0 0 4px">シーズンが終わったときと、開幕の直前に自動で残る（新しい順に4つ）。戻しても、戻す前の状態がここに残る。</p>
-    ${bk.length ? bk.map((b, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp small">${esc(b.label)}<br><span class="muted">${dateTxt(b.t)}</span></span><button class="b" data-bk="${i}">この時点に戻す</button></div>`).join("") : '<p class="small muted">まだありません（最初のシーズンが終わると作られる）</p>'}
+    <h4 style="margin:14px 0 4px">自動バックアップ（この枠）</h4><p class="small muted" style="margin:0 0 4px">決勝とスプリントのスタート直前（新しい順に2つ）と、シーズンの終わり・開幕の直前（4つ）に自動で残る。戻しても、戻す前の状態がここに残る。</p>
+    ${bk.length ? bk.map((b, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp small">${esc(b.label)}<br><span class="muted">${dateTxt(b.t)}</span></span><button class="b" data-bk="${i}">この時点に戻す</button></div>`).join("") : '<p class="small muted">まだありません（最初のレースのスタート前に作られる）</p>'}
     <h4 style="margin:14px 0 4px">別の端末へ・保管</h4><p class="small muted" style="margin:0 0 6px">枠とバックアップはこのブラウザの中にしかない。ブラウザのデータを消すと消えるので、大事なところでファイルに書き出しておくと安心。</p>
     <div class="row" style="flex-wrap:wrap;gap:6px"><button class="b p" id="svDl" ${S() ? "" : "disabled"}>{i:upload} ファイルに書き出す</button><label class="b" style="display:inline-block;cursor:pointer">{i:download} ファイルから読み込む<input type="file" id="svFile" accept=".json,application/json,text/plain" style="display:none"></label></div>
     <details class="small" style="margin-top:8px"><summary class="muted">文字でやり取りする（LINE などに貼る）</summary><div class="row" style="margin-top:6px;gap:6px"><button class="b" id="svCopy" ${S() ? "" : "disabled"}>文字をコピー</button></div><textarea id="svTxt" style="width:100%;height:70px;margin-top:6px" placeholder="ここに貼り付けて「読み込む」"></textarea><button class="b" id="svPaste">貼り付けた文字を読み込む</button></details>
@@ -3022,7 +3029,7 @@ function vHome() { if ((S().titleJust || []).length) setTimeout(() => { if (!doc
   if ($("#quali")) $("#quali").onclick = evWait(qualiSetup);
   if ($("#fp")) $("#fp").onclick = evWait(practiceSetup);
   if ($("#spQ")) $("#spQ").onclick = evWait(sprintSetup);
-  if ($("#spSkip")) $("#spSkip").onclick = evWait(() => { F1.runSprint(); raceDone(); });
+  if ($("#spSkip")) $("#spSkip").onclick = evWait(() => { if (!S().race) F1.setupRace(null, true); F1.raceBackup(); F1.runSprint(); raceDone(); });
   document.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => { const r = F1.answerEvent(+b.dataset.ev); toast(r.msg); render(); });
   if ($("#endS")) $("#endS").onclick = () => { F1.endSeason(); render(); window.scrollTo(0, 0); };
 }
@@ -3212,7 +3219,7 @@ function vRace() {
   document.querySelectorAll("[data-rs]").forEach(b => b.onclick = () => { U.rsub = b.dataset.rs; vRace(); });
   $("#pp").onclick = () => { if (U.seq) { endSeq(); return; } if (U.paused) resumeRace(); else pauseRace(); };
   document.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { U.speed = +b.dataset.sp; document.querySelectorAll("[data-sp]").forEach(x => x.classList.toggle("on", x === b)); });
-  $("#toEnd").onclick = () => { if (!confirm("最後まで一気に進めますか？（このあとの判断は戦略と「おまかせ」で進みます）")) return; R.cars.forEach(c => { if (c.tm === S().my) c.autoReact = true; }); pauseRace(); let g = 0; while (!R.finished && g++ < 20000) F1.advance(R, 60); raceDone(); };
+  $("#toEnd").onclick = () => { if (!confirm("最後まで一気に進めますか？（このあとの判断は戦略と「おまかせ」で進みます）")) return; F1.raceBackup(); R.cars.forEach(c => { if (c.tm === S().my) c.autoReact = true; }); pauseRace(); let g = 0; while (!R.finished && g++ < 20000) F1.advance(R, 60); raceDone(); };
   drawCtls(); drawTower(); drawFeed(); drawStrip(); drawTrack();
   guide(started ? "raceR" : "raceS");
 }
@@ -3445,7 +3452,7 @@ function startSeq() {
 }
 function endSeq() { cancelAnimationFrame(U.seqRaf); U.seq = null; beginRace(); }
 function resumeRace() { const R0 = S().race; if (R0 && !R0.started && S().startSeq !== false && !U.seq) { startSeq(); return; } if (R0 && !R0.started) { cancelAnimationFrame(U.seqRaf); U.seq = null; beginRace(); return; } beginRace(); }
-function beginRace() { const R0 = S().race; if (R0 && !R0.started) { U.rsub = null; F1.advance(R0, 0); U.paused = false; vRace(); } U.paused = false; U.last = 0; const pp = $("#pp"); if (pp) { pp.textContent = "{i:pause} 一時停止"; pp.classList.remove("p"); } cancelAnimationFrame(U.raf); U.raf = requestAnimationFrame(tick); }
+function beginRace() { const R0 = S().race; if (R0 && !R0.started) { F1.raceBackup(); U.rsub = null; F1.advance(R0, 0); U.paused = false; vRace(); } U.paused = false; U.last = 0; const pp = $("#pp"); if (pp) { pp.textContent = "{i:pause} 一時停止"; pp.classList.remove("p"); } cancelAnimationFrame(U.raf); U.raf = requestAnimationFrame(tick); }
 // 急な判断の画面を閉じた後：×3・×10 なら一時停止のまま指示タブを開く（間違えても次の周の前に直せる）。×1 ならそのまま再開
 function afterAlert() { if (U.speed > 1) { U.rsub = "ctls"; vRace(); toast("×" + U.speed + " だったので一時停止のまま。指示を確かめて {i:play} 再開してくれ"); } else resumeRace(); }
 function pauseRace() { U.paused = true; cancelAnimationFrame(U.raf); const pp = $("#pp"); if (pp) { pp.textContent = "{i:play} 再開"; pp.classList.add("p"); } if (S().race) F1.save(); }
