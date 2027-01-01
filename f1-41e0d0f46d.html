@@ -135,6 +135,19 @@ canvas#trk { width:100%; display:block; border-radius:10px; background:var(--gra
 .cmpr + h4, .cmps + h4, .hint + h4 { margin:14px 0 4px; }
 .drvm { padding:8px 0; border-bottom:1px solid var(--line); }
 /*fold*/.fd{padding-top:0;padding-bottom:0}.fd>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:46px;cursor:pointer}.fd>summary::-webkit-details-marker{display:none}.fd>summary b{white-space:nowrap}.fd>summary .muted{margin-left:auto;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fd>summary::after{content:"";flex:none;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;opacity:.5;transform:rotate(45deg) translate(-2px,-2px)}.fd>summary b:last-child{margin-right:auto}.fd[open]>summary::after{transform:rotate(-135deg) translate(-2px,-2px)}.fd[open]{padding-bottom:12px}
+/*wide*/@media (min-width:1000px) {
+  main { max-width:1640px; padding-left:20px; padding-right:20px; }
+  .hg { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); gap:0 16px; align-items:start; max-width:1240px; margin:0 auto; }
+  .rg { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); grid-template-areas:"a b" "c b"; grid-template-rows:auto 1fr; gap:0 16px; align-items:start; }
+  .rga { grid-area:a; } .rgb { grid-area:b; } .rgc { grid-area:c; }
+  main:not(:has(.hg, .rg)) { max-width:1240px; }
+  main:not(:has(.hg, .rg)):not(:has(> .card ~ .card)) { max-width:860px; }
+  main:not(:has(.hg, .rg)):has(> .card ~ .card) { column-count:2; column-gap:16px; }
+  main > .card { break-inside:avoid; } main > .seg, main > .row, main > .guide, main > button, main > h3, main > p { column-span:all; }
+  .modal { align-items:center; } .sheet { border-radius:16px; }
+}
+@media (min-width:1360px) { .rg { grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.85fr); grid-template-areas:"a b c"; grid-template-rows:auto; } .rga { position:sticky; top:72px; } }
+@media (min-width:1560px) { .rg.pre { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,.8fr); } .rg.pre #ctls { display:grid; grid-template-columns:1fr 1fr; gap:0 12px; align-items:start; } }
 </style>
 </head>
 <body>
@@ -3123,28 +3136,30 @@ function titleShow(k, after) { const T = (S().title || {})[k]; if (!T || T.old) 
 function titleParty(after) { const l = S().titleJust || []; if (!l.length) { after(); return; } S().titleJust = []; F1.save(); const go = i => i < l.length ? titleShow(l[i], () => go(i + 1)) : after(); go(0); }
 // 畳んだ見出し：開いた所は端末に覚えて、次からも開いたまま
 const FOLD = (() => { try { return JSON.parse(localStorage.getItem("f1_fold")) || {}; } catch (e) { return {}; } })();
-const fold = (k, title, sub, body) => body ? `<details class="card fd" data-fd="${k}" ${FOLD[k] ? "open" : ""}><summary><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ""}</summary>${body}</details>` : "";
+const WIDE = matchMedia("(min-width:1000px)"), wide = () => WIDE.matches, fkey = k => (wide() ? "w_" : "") + k, fopen = k => FOLD[fkey(k)] != null ? !!FOLD[fkey(k)] : wide();
+WIDE.addEventListener("change", () => { if (S() && S().my != null && !document.getElementById("modal")) { render(); if (S().race) drawTrack(); } });
+const fold = (k, title, sub, body) => body ? `<details class="card fd" data-fd="${k}" ${fopen(k) ? "open" : ""}><summary><b>${title}</b>${sub ? `<span class="small muted">${sub}</span>` : ""}</summary>${body}</details>` : "";
 // 見出しつきのカード1枚を、そのまま畳める形にする
 const foldCard = (k, sub, card) => { const m = /^\s*<div class="card[^"]*">\s*<h3>([\s\S]*?)<\/h3>([\s\S]*)<\/div>\s*$/.exec(card || ""); return m ? fold(k, m[1], sub, m[2]) : card || ""; };
-document.addEventListener("toggle", ev => { const k = ev.target.dataset && ev.target.dataset.fd; if (!k) return; if (ev.target.open) FOLD[k] = 1; else delete FOLD[k]; try { localStorage.setItem("f1_fold", JSON.stringify(FOLD)); } catch (e) { } }, true);
-const rsubNow = () => U.rsub || "ctls";
+document.addEventListener("toggle", ev => { const k = ev.target.dataset && ev.target.dataset.fd; if (!k) return; FOLD[fkey(k)] = ev.target.open ? 1 : 0; try { localStorage.setItem("f1_fold", JSON.stringify(FOLD)); } catch (e) { } }, true);
+const rsubNow = () => wide() ? "ctls" : U.rsub || "ctls";
 function vHome() { if ((S().titleJust || []).length) setTimeout(() => { if (!document.getElementById("modal") && (S().titleJust || []).length) titleParty(() => {}); }, 60);
   const s = S(), t = ME();
   if (s.race) { $("#main").innerHTML = `<div class="card"><h3>${esc(F1.TRACKS[s.race.tr].name)}</h3><p class="small muted">${s.race.started ? "レースの途中です。" : (s.race.sp ? "スプリント" : "") + "予選が終わり、スタートを待っています。"}</p><button class="b p big" id="toRace">レースへ</button></div>`; $("#toRace").onclick = () => { U.tab = "race"; render(); }; return; }
   const done = s.round >= s.calendar.length, tr = !done ? F1.track() : null, tt = F1.teamTable();
-  $("#main").innerHTML = `
+  $("#main").innerHTML = `<div class="hg"><div>
   ${done ? `<div class="card"><h3>シーズン終了</h3><p class="small muted">全${s.calendar.length}戦が終わりました。表彰・お金・規則変更・ドライバーの契約の処理をします。</p><button class="b p big" id="endS">シーズンを終える</button></div>`
   : `${titleCards()}${scoutHome()}${absCard()}${s.ev ? (ev => `<div class="card selc"><h3>{i:mail} パドックの出来事：${esc(ev.title)}</h3><p class="small">${esc(ev.text)}</p>${ev.ch.map((c, i) => `<button class="b ${i === 0 ? "p" : ""}" style="display:block;width:100%;text-align:left;margin-top:6px" data-ev="${i}">${esc(c)}</button>`).join("")}<p class="hint">決めると次の週末へ進めます。</p></div>`)(F1.evView()) : ""}${ME().newPart ? `<div class="card"><b>新しいパーツが届いています。</b><span class="small muted">マシン画面で使うかどうか選んでくれ。</span></div>` : ""}<div class="card"><div class="row"><h3 class="sp" style="margin:0">第${s.round + 1}戦　${esc(tr.name)}${F1.sprWk() ? ' <span class="tag gold">スプリント</span>' : ""}</h3>${nb(tr.c)}</div>${F1.sprWk() && F1.sprDone() ? sprBox() : ""}
      ${F1.sprDue() ? `${fpDone() ? "" : `<button class="b p big" id="fp" style="margin-top:6px">フリー走行（1回だけ）</button>`}<button class="b ${fpDone() ? "p" : ""} big" id="spQ" style="margin-top:6px">${fpDone() ? "" : "フリー走行を飛ばして"}スプリント予選へ</button><button class="b big" id="spSkip" style="margin-top:6px">スプリントは結果だけ見る</button>` : fpDone() ? `<button class="b p big" id="quali" style="margin-top:6px">予選を走る</button>` : `<button class="b p big" id="fp" style="margin-top:6px">フリー走行</button><button class="b big" id="quali" style="margin-top:6px">フリー走行を飛ばして予選へ</button>`}</div>${fold("gp", "{i:flag} コースと自分の車", "速さ " + Math.round(F1.carPace(seenCar(t).t, tr)) + "・士気 " + Math.round(F1.moraleOf(ME())), `<div class="small" style="margin-bottom:6px">{i:bolt} チームの士気 ${rk(F1.moraleOf(ME()))}<span class="muted">（高いとピット作業が速く、開発が伸び、ミスが減る。勝つと上がり、リタイアで下がる）</span></div>${gpCard(tr, s.round)}
      <div class="stat" style="margin-top:8px"><span class="small muted">このコースでの速さ</span><div class="bar"><i style="width:${Math.round((F1.carPace(seenCar(t).t, tr) - 60) / 35 * 100)}%"></i></div><span class="small">${Math.round(F1.carPace(seenCar(t).t, tr))}${Object.keys(seenCar(t).unk).length ? "?" : ""}</span></div>
      <p class="hint">トップは ${Math.round(Math.max(...s.teams.map(x => F1.carPace(x === t ? seenCar(t).t : x, tr))))}。</p>${F1.sprWk() && !F1.sprDone() ? sprBox() : ""}`)}${fpDone() ? foldCard("fp", "", fpReport()) : ""}`}
-  ${foldCard("old", "", oldClubCard())}
+  </div><div>${foldCard("old", "", oldClubCard())}
   ${champCard()}
   ${foldCard("reg", s.nextReg ? "第" + s.nextReg.season + "シーズンに変更あり" : "", regCard())}
   ${s.last ? foldCard("last", s.last.res.filter(r => r.tm === s.my).map(r => r.out && !r.cls ? "リタイア" : r.pos + "位").join("・"), `<div class="card"><h3>前戦 ${esc(s.last.name)}</h3><div style="margin-bottom:8px">${recapBtn({ s: s.season, round: s.last.round })}</div>${s.last.passes != null ? `<p class="small muted">オーバーテイク ${s.last.passes}回</p>` : ""}<table>${s.last.res.slice(0, 10).map(r => resRow(r)).join("")}${s.last.res.filter(r => r.tm === s.my && r.pos > 10).map(r => resRow(r)).join("")}</table></div>`) : ""}
   ${fold("con", "コンストラクター", (tt.indexOf(t) + 1) + "位・" + t.pts + "点", `<table>${tt.map((x, i) => `<tr class="${x.id === s.my ? "me" : ""}"><td>${i + 1}</td><td>${tbar(x)}${esc(x.name)}</td><td class="n">${x.pts}</td></tr>`).join("")}</table>`)}
   ${(ME().milestones || []).length ? foldCard("way", "", `<div class="card"><h3>チームの歩み</h3>${ME().milestones.slice(0, 8).map(m => `<div class="small" style="padding:3px 0">{i:medal} 第${m.season}シーズン 第${m.round}戦 ${esc(m.gp)}：${esc(m.text)}</div>`).join("")}</div>`) : ""}
-  ${foldCard("news", "", `<div class="card"><h3>ニュース</h3>${s.news.slice(0, 10).map(n => `<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line)">${esc(n.t)}</div>`).join("")}</div>`)}`;
+  ${foldCard("news", "", `<div class="card"><h3>ニュース</h3>${s.news.slice(0, 10).map(n => `<div class="small" style="padding:4px 0;border-bottom:1px solid var(--line)">${esc(n.t)}</div>`).join("")}</div>`)}</div></div>`;
   const evWait = f => () => { if (S().ev) { toast("先にパドックの出来事を決めてください"); window.scrollTo(0, 0); return; } f(); };
   if ($("#quali")) $("#quali").onclick = evWait(qualiSetup);
   if ($("#fp")) $("#fp").onclick = evWait(practiceSetup);
@@ -3329,12 +3344,12 @@ function vRace() {
   const tr = F1.TRACKS[R.tr]; if (!geo || geo.tr !== tr.id) geo = trackGeo(tr);
   const started = !!R.started;
   const tcs = titleCards();
-  $("#main").innerHTML = `<div class="card"><div class="row"><b class="sp">${esc(tr.name)}${R.sp ? ' <span class="tag gold">スプリント</span>' : ""}</b><span class="small muted" id="lapc"></span></div><div id="flag"></div><div id="pens"></div>
+  $("#main").innerHTML = `<div class="rg ${started ? "" : "pre"}"><div class="rga"><div class="card"><div class="row"><b class="sp">${esc(tr.name)}${R.sp ? ' <span class="tag gold">スプリント</span>' : ""}</b><span class="small muted" id="lapc"></span></div><div id="flag"></div><div id="pens"></div>
     <canvas id="trk" width="640" height="380"></canvas>
     <div class="row" style="margin-top:8px"><button class="b ${U.paused ? "p" : ""}" id="pp">${U.paused ? (started ? "{i:play} 再開" : "{i:play} スタート") : "{i:pause} 一時停止"}</button>${[1, 3, 10].map(k => `<button style="padding-left:10px;padding-right:10px" class="b ${U.speed === k ? "on" : ""}" data-sp="${k}">×${k}</button>`).join("")}<span class="sp"></span><button class="b" id="toEnd">最後まで</button></div><details class="small" style="margin-top:6px"><summary class="muted">一時停止の設定（無線・近くの車のピット・予定のピット）</summary><label class="small" style="display:block"><input type="checkbox" id="startSeq" ${S().startSeq !== false ? "checked" : ""}> スタート前にスタートのライト消灯を見る（見ないと、すぐスタート）</label><label class="small" style="display:block"><input type="checkbox" id="radioStop" ${S().radioStop !== false ? "checked" : ""}> ドライバーの無線で止める（タイヤが限界・前を抜けない・後ろが速い）</label><label class="small" style="display:block"><input type="checkbox" id="rivalStop" ${S().rivalStop !== false ? "checked" : ""}> すぐ前・後ろの車がピットに入ったら止める</label><label class="small" style="display:block"><input type="checkbox" id="pitStop" ${S().pitStop !== false ? "checked" : ""}> 予定のピットの1周前に止める</label><label class="small" style="display:block"><input type="checkbox" id="autoOrder" ${S().autoOrder ? "checked" : ""}> 速いチームメイトが2周詰まったら自動で譲らせる（譲った方は少し不満・譲られた方は少し喜ぶ）</label></details></div>
   ${started ? "" : tcs}<div id="strip"></div>${started && tcs ? `<details class="card"><summary><b>{i:trophy} 王座が決まる条件</b></summary>${tcs}</details>` : ""}
-  ${(() => { const sub = rsubNow(); return `<div class="seg">${[["ctls", "戦略"], ["tower", "タイミング"], ["feed", "実況"]].map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-rs="${k}">${l}</button>`).join("")}</div>
-  ${sub === "ctls" ? `<div id="ctls"></div>${!started ? foldCard("grid", R.cars.filter(c => c.tm === s.my).map(c => c.grid + "番手").join("・"), `<div class="card"><h3>${R.sp ? "スプリント" : ""}予選結果</h3>${gridTable(R)}</div>`) : ""}` : sub === "tower" ? `<div class="card"><div class="row" style="margin-bottom:6px"><button class="b" style="padding:5px 10px;font-size:12px" data-tw="gap">差・タイヤ</button><button class="b" style="padding:5px 10px;font-size:12px" data-tw="sec">セクター</button></div><div style="overflow-x:auto"><table class="tower" id="tower"></table></div></div>${!started ? `<div class="card"><h3>${R.sp ? "スプリント" : ""}予選結果</h3>${gridTable(R)}</div>` : ""}` : `<div class="card"><div class="feed" id="feed"></div></div>`}`; })()}`;
+  </div>${wide() ? `<div class="rgb"><div id="ctls"></div></div><div class="rgc">${started ? `<div class="card"><div class="row" style="margin-bottom:6px"><button class="b" style="padding:5px 10px;font-size:12px" data-tw="gap">差・タイヤ</button><button class="b" style="padding:5px 10px;font-size:12px" data-tw="sec">セクター</button></div><div style="overflow-x:auto"><table class="tower" id="tower"></table></div></div>${fold("feed", "実況", "", `<div class="feed" id="feed"></div>`)}` : `<div id="rdata"></div>${foldCard("grid", R.cars.filter(c => c.tm === s.my).map(c => c.grid + "番手").join("・"), `<div class="card"><h3>${R.sp ? "スプリント" : ""}予選結果</h3>${gridTable(R)}</div>`)}`}</div>` : ""}  ${wide() ? "" : (() => { const sub = rsubNow(); return `<div class="seg">${[["ctls", "戦略"], ["tower", "タイミング"], ["feed", "実況"]].map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-rs="${k}">${l}</button>`).join("")}</div>
+  ${sub === "ctls" ? `<div id="ctls"></div>${!started ? foldCard("grid", R.cars.filter(c => c.tm === s.my).map(c => c.grid + "番手").join("・"), `<div class="card"><h3>${R.sp ? "スプリント" : ""}予選結果</h3>${gridTable(R)}</div>`) : ""}` : sub === "tower" ? `<div class="card"><div class="row" style="margin-bottom:6px"><button class="b" style="padding:5px 10px;font-size:12px" data-tw="gap">差・タイヤ</button><button class="b" style="padding:5px 10px;font-size:12px" data-tw="sec">セクター</button></div><div style="overflow-x:auto"><table class="tower" id="tower"></table></div></div>${!started ? `<div class="card"><h3>${R.sp ? "スプリント" : ""}予選結果</h3>${gridTable(R)}</div>` : ""}` : `<div class="card"><div class="feed" id="feed"></div></div>`}`; })()}</div>`;
   document.querySelectorAll("[data-rs]").forEach(b => b.onclick = () => { U.rsub = b.dataset.rs; vRace(); });
   $("#pp").onclick = () => { if (U.seq) { endSeq(); return; } if (U.paused) resumeRace(); else pauseRace(); };
   document.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { U.speed = +b.dataset.sp; document.querySelectorAll("[data-sp]").forEach(x => x.classList.toggle("on", x === b)); });
@@ -3416,7 +3431,7 @@ function fuelLeft(R, c) { const tr = F1.TRACKS[R.tr]; return c.fuel - (R.laps - 
 function drawCtls() {
   const R = S().race, box = $("#ctls"); if (!R || !box) return;
   const tr = F1.TRACKS[R.tr], mine = R.cars.filter(c => c.tm === S().my), started = !!R.started;
-  box.innerHTML = (R.started ? `<div class="card" style="padding:6px 10px">${penLines(R)}<div class="row" style="margin-bottom:4px"><b style="font-size:16px">残り ${Math.max(0, R.laps - R.lap)} 周</b><span class="small muted">（L${Math.min(R.laps, R.lap + 1)} / ${R.laps}）</span></div>${mine.length ? cliffLine(R, mine[0]) : ""}${boxNote(R, true)}</div>` : foldCard("data", dataSum(R), raceData(R))) + mine.map(c => {
+  box.innerHTML = (R.started ? `<div class="card" style="padding:6px 10px">${penLines(R)}<div class="row" style="margin-bottom:4px"><b style="font-size:16px">残り ${Math.max(0, R.laps - R.lap)} 周</b><span class="small muted">（L${Math.min(R.laps, R.lap + 1)} / ${R.laps}）</span></div>${mine.length ? cliffLine(R, mine[0]) : ""}${boxNote(R, true)}</div>` : wide() ? "" : foldCard("data", dataSum(R), raceData(R))) + mine.map(c => {
     const d = F1.drv(c.id), T = F1.TYRE[c.comp], life = F1.estLife(c.comp, tr, c.est, F1.PACE[c.pace].w), nx = c.plan.stops[c.stopsDone];
     if (c.out) return `<div class="card"><b>${esc(d.name)}</b> <span class="bad">リタイア（${esc(c.why)}）</span></div>`;
     if (c.fin) return `<div class="card"><b>${esc(d.name)}</b> チェッカー</div>`;
@@ -3432,6 +3447,7 @@ ${(() => { const m = R.cars.find(x => x.tm === c.tm && x !== c && !x.out && !x.f
 ${coverHtml(R, c)}
       <div class="row small" style="margin-top:6px"><span class="muted">予定：${nx ? nx.lap + "周目に" + F1.TYRE[nx.comp].n : "もうピットの予定なし"}</span><span class="sp"></span><label><input type="checkbox" data-auto="${c.id}" ${c.autoReact ? "checked" : ""}> SC・雨・燃料はおまかせ</label></div></div>`;
   }).join("");
+  { const rd = $("#rdata"); if (rd && !rd.firstChild) rd.innerHTML = foldCard("data", dataSum(R), raceData(R)); }
   box.querySelectorAll("[data-cover]").forEach(b => b.onclick = () => { const [id, k] = b.dataset.cover.split(":"), c = F1.carAt(R, +id); if (k === "x") c.cover = null; else { const o = F1.carAt(R, +k); c.cover = { id: o.id, pits: o.pits, comp: null }; toast(F1.drv(c.id).name + "：" + F1.drv(o.id).name + " が入ったら同じ周に入ります"); } F1.save(); drawCtls(); });
   box.querySelectorAll("[data-lp]").forEach(b => b.onclick = () => { const [id, i, dv] = b.dataset.lp.split(":"), c = F1.carAt(R, +id), st = c.plan.stops[+i]; if (!st) return; st.lap = Math.max(2, Math.min(F1.TRACKS[R.tr].laps - 1, st.lap + +dv)); c.plan.stops.sort((x, y) => x.lap - y.lap); F1.save(); drawCtls(); });
   box.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => { const [id, k] = b.dataset.opt.split(":"), c = F1.carAt(R, +id), tr = F1.TRACKS[R.tr], o = F1.planOptions(tr, F1.drv(c.id), R.wet, c.lockStart ? { start: c.comp, age: c.age, sets: c.sets, est: c.est } : { sets: c.sets, est: c.est }).find(x => x.key === k); if (!o) return; c.plan = JSON.parse(JSON.stringify(o.plan)); if (!c.lockStart) { c.comp = c.plan.start; c.used = [c.plan.start]; } F1.save(); toast(F1.drv(c.id).name + "：" + o.n); drawCtls(); });
